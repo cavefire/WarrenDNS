@@ -1,0 +1,58 @@
+[package]
+name = "warrendns"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Clustered DNS server with ad blocking and a web UI for local networks"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["macros"] }
+axum-server = { version = "0.9", default-features = false, features = ["tls-rustls-no-provider"] }
+base64 = "0.22"
+bytes = "1"
+bcrypt = "0.17"
+chrono = { version = "0.4", features = ["serde"] }
+flate2 = "1"
+futures = "0.3"
+hex = "0.4"
+hickory-proto = "0.26"
+http = "1"
+http-body-util = "0.1"
+instant-acme = { version = "0.8", default-features = false, features = ["ring", "x509-parser"] }
+ipnet = { version = "2", features = ["serde"] }
+libc = "0.2"
+lru = "0.16"
+mime_guess = "2"
+openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
+parking_lot = "0.12"
+prometheus = { version = "0.14", default-features = false }
+rand = "0.9"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
+rusqlite = { version = "0.43", features = ["bundled", "chrono", "serde_json"] }
+rust-embed = "8"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tower-layer = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+webpki-roots = "1"
+x509-parser = { version = "0.18", default-features = false, features = ["verify"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[dev-dependencies]
+# tests sign CSRs like a CA
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "x509-parser"] }
+tower = { version = "0.5", features = ["util"] }

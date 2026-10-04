@@ -1,0 +1,165 @@
+@import 'tailwindcss';
+
+/* tailwind turns these into utilities (bg-surface, text-muted, ...) and css vars */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --text-small: 12.5px;
+
+  --color-bg: #f2f2f2;
+  --color-surface: #ffffff;
+  --color-surface-2: #f7f7f8;
+  --color-line: #d9d9d9;
+  --color-line-soft: #e9e9eb;
+  --color-fg: #1d1f20;
+  --color-muted: #595b5e;
+  --color-faint: #707275;
+  --color-accent: #f6821f;
+  --color-accent-soft: #fff1e5;
+  --color-primary: #0051c3;
+  --color-primary-hover: #003d99;
+  --color-primary-soft: #e6effc;
+  --color-danger: #c4231b;
+  --color-danger-soft: #fdecea;
+  --color-ok: #157f2e;
+  --color-ok-soft: #e6f4ea;
+  --color-warn: #9a5b00;
+  --color-warn-soft: #fff4dd;
+  --color-series-allowed: #257de0;
+  --color-series-blocked: #f47230;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+@layer base {
+  :root {
+    line-height: normal;
+    color: var(--color-fg);
+    background: var(--color-bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-size: 14px;
+  }
+  a {
+    color: var(--color-primary);
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  code {
+    font-family: var(--font-mono);
+    font-size: var(--text-small);
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+  }
+  h1 {
+    font-size: 24px;
+    letter-spacing: -0.01em;
+  }
+  h2 {
+    font-size: 17px;
+  }
+  h3 {
+    font-size: 14px;
+  }
+  /* preflight make svgs block, we want them inline next to text */
+  svg {
+    display: inline;
+    vertical-align: baseline;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3.5 font-medium whitespace-nowrap text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-55;
+    & svg {
+      @apply size-[15px];
+    }
+  }
+  .btn-primary {
+    @apply border-primary bg-primary text-white hover:border-primary-hover hover:bg-primary-hover;
+  }
+  .btn-danger {
+    @apply border-[#e5b3b0] text-danger hover:bg-danger-soft;
+  }
+  .btn-danger-solid {
+    @apply border-danger bg-danger text-white hover:bg-[#a01c15];
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-primary hover:bg-primary-soft;
+  }
+  .btn-sm {
+    @apply h-7 px-2.5 text-[13px];
+  }
+  .btn-icon {
+    @apply w-[30px] justify-center px-0;
+  }
+
+  .input {
+    @apply h-[34px] w-full min-w-0 rounded-md border border-line bg-surface px-2.5 text-fg focus:border-primary focus:outline-2 focus:outline-primary-soft;
+    &.invalid {
+      @apply border-danger;
+    }
+  }
+  textarea.input {
+    @apply h-auto px-2.5 py-2 font-mono text-small leading-normal;
+  }
+
+  .badge {
+    @apply inline-flex h-[22px] items-center gap-[5px] rounded border border-line-soft bg-surface-2 px-2 text-xs font-semibold whitespace-nowrap text-muted;
+    & svg {
+      @apply size-[13px];
+    }
+    &.type {
+      @apply min-w-[52px] justify-center border-[#dfe4ea] bg-[#eef1f5] font-mono text-[#2f3a48];
+    }
+    &.ok {
+      @apply border-[#c4e4cc] bg-ok-soft text-ok;
+    }
+    &.danger {
+      @apply border-[#f3c9c6] bg-danger-soft text-danger;
+    }
+    &.warn {
+      @apply border-[#f2dcac] bg-warn-soft text-warn;
+    }
+    &.info {
+      @apply border-[#c9dbf6] bg-primary-soft text-primary;
+    }
+    &.accent {
+      @apply border-[#fbd7b6] bg-accent-soft text-[#b2560b];
+    }
+  }
+
+  .dot {
+    @apply inline-block size-2 flex-none rounded-full;
+    &.ok {
+      @apply bg-ok;
+    }
+    &.danger {
+      @apply bg-danger;
+    }
+    &.warn {
+      @apply bg-[#d28e05];
+    }
+    &.off {
+      @apply bg-[#b9bbbe];
+    }
+  }
+
+  .tbl {
+    @apply w-full;
+    & th {
+      @apply relative border-b border-line bg-surface-2 px-3.5 py-2.5 text-left text-xs font-semibold whitespace-nowrap text-muted;
+    }
+    & td {
+      @apply border-b border-line-soft px-3.5 py-2.5 align-middle;
+    }
+    & tr:last-child td {
+      @apply border-b-0;
+    }
+  }
+}

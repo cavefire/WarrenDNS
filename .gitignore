@@ -1,0 +1,23 @@
+/target
+/data
+/web/node_modules
+/web/dist
+.env
+/tools/screenshots/node_modules
+/docs/website/node_modules
+/docs/website/build
+/docs/website/.docusaurus
+/tools/e2e/node_modules
+/tools/e2e/out
+
+# written by every tsc -b
+*.tsbuildinfo
+# npm only
+pnpm-lock.yaml
+yarn.lock
+.DS_Store
+# local runs of the release packaging (.github/workflows/release.yml)
+/dist
+/pkgroot
+/release
+/tools/screenshots/out

@@ -1,0 +1,11 @@
+target
+data
+web/node_modules
+web/dist
+.git
+*.log
+**/*.tsbuildinfo
+docs/website/node_modules
+docs/website/build
+docs/website/.docusaurus
+tools/screenshots/node_modules

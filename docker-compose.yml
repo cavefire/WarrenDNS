@@ -1,0 +1,65 @@
+# demo: controller + one node on one docker host, no setup wizard
+#
+#   echo "WARREN_JOIN_TOKEN=$(openssl rand -base64 32)" > .env
+#   echo "WARREN_ADMIN_PASSWORD=change-me-please" >> .env
+#   docker compose up -d --build
+#
+# UI:  https://localhost:8443  (self-signed cert, user "admin")
+# DNS: dig @127.0.0.1 -p 5300 example.com   (controller)
+#      dig @127.0.0.1 -p 5301 example.com   (node)
+# DoT: kdig @127.0.0.1 -p 8530 +tls example.com   (after turning it on under Nodes)
+#
+# For real use run one container per host with network_mode: host, see deploy/
+
+services:
+  controller:
+    build: .
+    image: warrendns:latest
+    restart: unless-stopped
+    environment:
+      WARREN_ROLE: controller
+      WARREN_NODE_NAME: controller
+      WARREN_JOIN_TOKEN: ${WARREN_JOIN_TOKEN:?set WARREN_JOIN_TOKEN in .env}
+      WARREN_ADMIN_PASSWORD: ${WARREN_ADMIN_PASSWORD:-}
+      WARREN_TLS_SANS: controller,localhost
+    ports:
+      - '5300:53/udp'
+      - '5300:53/tcp'
+      - '8530:853/tcp'
+      - '8443:8443'
+      - '9153:9153'
+    volumes:
+      - controller-data:/data
+    networks:
+      dns:
+        ipv4_address: 172.29.0.10
+
+  node:
+    image: warrendns:latest
+    restart: unless-stopped
+    depends_on: [controller]
+    environment:
+      WARREN_ROLE: node
+      WARREN_NODE_NAME: node1
+      WARREN_CONTROLLER_URL: https://controller:8443
+      WARREN_JOIN_TOKEN: ${WARREN_JOIN_TOKEN:?set WARREN_JOIN_TOKEN in .env}
+    ports:
+      - '5301:53/udp'
+      - '5301:53/tcp'
+      - '8531:853/tcp'
+      - '9154:9153'
+    volumes:
+      - node-data:/data
+    networks:
+      dns:
+        ipv4_address: 172.29.0.11
+
+volumes:
+  controller-data:
+  node-data:
+
+networks:
+  dns:
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24

@@ -1,0 +1,12 @@
+# any host, pick controller or node in the wizard on first start (https://<host>:8443)
+services:
+  warrendns:
+    image: warrendns:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      # set to the LAN IP if systemd-resolved sits on 127.0.0.53
+      WARREN_DNS_LISTEN: ${WARREN_DNS_LISTEN:-0.0.0.0:53}
+      WARREN_TLS_SANS: ${WARREN_TLS_SANS:-}
+    volumes:
+      - ./data:/data

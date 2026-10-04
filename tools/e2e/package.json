@@ -1,0 +1,13 @@
+{
+  "name": "warrendns-e2e",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end smoke test of the web UI against a throwaway WarrenDNS",
+  "scripts": {
+    "test": "node --no-warnings run.mjs",
+    "build": "cd ../../web && npm ci --no-audit --no-fund && npm run build && cd .. && cargo build --release --locked"
+  },
+  "dependencies": {
+    "puppeteer-core": "^26.0.0"
+  }
+}

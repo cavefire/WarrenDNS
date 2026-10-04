@@ -1,0 +1,9 @@
+# web UI updates. turn off: systemctl disable --now warrendns-update.path
+[Unit]
+Description=Watch for update requests from WarrenDNS
+
+[Path]
+PathExists=/run/warrendns/update
+
+[Install]
+WantedBy=paths.target

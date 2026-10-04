@@ -1,0 +1,17 @@
+# started by warrendns-update.path, see /usr/lib/warrendns/update.sh
+[Unit]
+Description=Update WarrenDNS
+Documentation=https://docs.warrendns.net/docs/updates
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/warrendns/update.sh
+TimeoutStartSec=20min
+# failed file has to survive the service stopping so the UI can read it
+RuntimeDirectory=warrendns-update
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+PrivateTmp=yes
+ProtectHome=yes

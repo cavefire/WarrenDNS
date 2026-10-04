@@ -1,0 +1,41 @@
+# binary for ARCH goes in pkgroot/warrendns, nfpm doesn't expand vars in paths
+#   VERSION=0.1.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t release/
+name: warrendns
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+section: net
+priority: optional
+maintainer: Timo Christeleit <timo@cavefire.net>
+description: |
+  Clustered DNS server with ad blocking and a web UI for local networks.
+  Own zones, blocklists and conditional forwarding, managed from one web UI.
+homepage: https://github.com/cavefire/WarrenDNS
+license: MIT
+
+contents:
+  - src: pkgroot/warrendns
+    dst: /usr/bin/warrendns
+    file_info:
+      mode: 0755
+  - src: packaging/warrendns.service
+    dst: /usr/lib/systemd/system/warrendns.service
+  - src: packaging/warrendns-update.service
+    dst: /usr/lib/systemd/system/warrendns-update.service
+  - src: packaging/warrendns-update.path
+    dst: /usr/lib/systemd/system/warrendns-update.path
+  - src: packaging/update.sh
+    dst: /usr/lib/warrendns/update.sh
+    file_info:
+      mode: 0755
+  - src: packaging/warrendns.env
+    dst: /etc/warrendns/warrendns.env
+    type: config|noreplace
+    file_info:
+      mode: 0640
+  - src: LICENSE
+    dst: /usr/share/doc/warrendns/LICENSE
+
+scripts:
+  postinstall: packaging/postinstall.sh
+  preremove: packaging/preremove.sh

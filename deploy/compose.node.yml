@@ -1,0 +1,15 @@
+# Node without the wizard. .env needs WARREN_CONTROLLER_URL and WARREN_JOIN_TOKEN
+# (data/join.token on the controller), without a token it waits for approval on the Nodes page
+services:
+  warrendns:
+    image: warrendns:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      WARREN_ROLE: node
+      WARREN_CONTROLLER_URL: ${WARREN_CONTROLLER_URL} # e.g. https://10.0.0.2:8443
+      WARREN_JOIN_TOKEN: ${WARREN_JOIN_TOKEN:-}
+      WARREN_CONTROLLER_FINGERPRINT: ${WARREN_CONTROLLER_FINGERPRINT:-} # from the Nodes page, empty = trust on first use
+      WARREN_DNS_LISTEN: ${WARREN_DNS_LISTEN:-0.0.0.0:53}
+    volumes:
+      - ./data:/data
