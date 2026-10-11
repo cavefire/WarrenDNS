@@ -1,0 +1,53 @@
+name: Docs preview
+
+# preview-<pr>.docs.warrendns.net, forks don't get one (no secrets)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths: ['docs/website/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# secrets are in the docs-preview environment, deploys wait for an approval
+jobs:
+  deploy:
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    environment:
+      name: docs-preview
+      url: https://preview-${{ github.event.pull_request.number }}.docs.warrendns.net
+    env:
+      COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+      COOLIFY_APP: ${{ secrets.COOLIFY_DOCS_APP }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy preview
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: .github/scripts/coolify.sh preview "$PR" "$COMMIT" "$PR_URL"
+
+  remove:
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    environment: docs-preview
+    env:
+      COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+      COOLIFY_APP: ${{ secrets.COOLIFY_DOCS_APP }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Delete preview
+        run: .github/scripts/coolify.sh delete-preview "$PR"

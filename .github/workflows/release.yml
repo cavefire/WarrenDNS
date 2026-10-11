@@ -1,0 +1,282 @@
+name: Release
+
+# tags: v1.2.0 or v1.2.0-rc.1 (also -alpha.N, -beta.N), anything else fails
+# version comes from the tag, Cargo.toml doesn't have to match
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+env:
+  NFPM_VERSION: 2.49.0
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check version
+        id: version
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-alpha.N / -beta.N / -rc.N"
+            exit 1
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          cargo_version=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f2)
+          if [ "$version" != "$cargo_version" ]; then
+            # e.g. 1.2.1 drafted after 1.2.0 without a bump
+            echo "::notice::building $version, Cargo.toml says $cargo_version"
+            sed -i "0,/^version = .*/s//version = \"$version\"/" Cargo.toml
+            sed -i "/^name = \"warrendns\"$/{n;s/^version = .*/version = \"$version\"/}" Cargo.lock
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web UI
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      # zig as C compiler for ring + sqlite, all musl targets from one runner
+      # arm = ARMv6 hard float so it runs on every 32-bit Pi (Zero and 1 too) and ARMv7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install cargo-zigbuild
+        run: |
+          pip install cargo-zigbuild
+          rustup target add x86_64-unknown-linux-musl i686-unknown-linux-musl \
+            aarch64-unknown-linux-musl arm-unknown-linux-musleabihf
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build binaries
+        run: |
+          for pair in amd64:x86_64-unknown-linux-musl 386:i686-unknown-linux-musl \
+                      arm64:aarch64-unknown-linux-musl arm:arm-unknown-linux-musleabihf; do
+            arch=${pair%%:*} target=${pair#*:}
+            cargo zigbuild --release --locked --target "$target"
+            install -D -m 0755 "target/$target/release/warrendns" "dist/linux-$arch/warrendns"
+          done
+
+      - name: Install nfpm
+        run: |
+          curl -fsSL -o nfpm.tar.gz "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          tar -xzf nfpm.tar.gz nfpm
+          sudo mv nfpm /usr/local/bin/
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p release
+          # dist, deb arch, rpm arch, tarball. ARMv6 binary is fine for armhf and armv7hl
+          while read -r arch deb rpm tarball; do
+            install -D -m 0755 "dist/linux-${arch}/warrendns" pkgroot/warrendns
+            ARCH=$deb nfpm package -f packaging/nfpm.yaml -p deb -t release/
+            ARCH=$rpm nfpm package -f packaging/nfpm.yaml -p rpm -t release/
+            tar -czf "release/warrendns-${VERSION}-linux-${tarball}.tar.gz" \
+              -C "dist/linux-${arch}" warrendns -C "$GITHUB_WORKSPACE" LICENSE README.md
+          done <<'ARCHES'
+          amd64 amd64 amd64 amd64
+          386   386   386   386
+          arm64 arm64 arm64 arm64
+          arm   arm6  arm7  armhf
+          ARCHES
+          (cd release && sha256sum -- * > SHA256SUMS)
+          ls -l release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+
+  docker:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Make binaries executable
+        run: chmod +x dist/*/warrendns
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/warrendns
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: packaging/Dockerfile.release
+          platforms: linux/amd64,linux/386,linux/arm64,linux/arm/v7,linux/arm/v6
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # SHA256SUMS last, servers only offer releases that have it (src/update.rs)
+  release:
+    needs: [build, docker, packages]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release/
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # tag decides, not the checkbox
+          pre=false
+          case "$VERSION" in *-*) pre=true ;; esac
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease="$pre"
+          find release -type f ! -name SHA256SUMS -print0 \
+            | xargs -0 gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+
+  packages:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    environment:
+      name: packages
+      url: https://docs.warrendns.net/docs/installation/packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release/
+      - name: Upload to the package repos
+        env:
+          PACKAGES_USER: ${{ secrets.PACKAGES_USER }}
+          PACKAGES_PASSWORD: ${{ secrets.PACKAGES_PASSWORD }}
+        run: .github/scripts/packages.sh "${{ needs.build.outputs.version }}" release
+
+  # npm ci and docusaurus run here, so this job gets no deploy secrets
+  docs-version:
+    needs: [build, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: docs-release
+      cancel-in-progress: false
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/website/package-lock.json
+
+      - name: Add version to the docs
+        id: version
+        working-directory: docs/website
+        run: |
+          if [ -f versions.json ] && jq -e --arg v "$VERSION" 'index($v)' versions.json >/dev/null; then
+            echo "version $VERSION is already in the docs"
+            echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          npm ci --no-audit --no-fund
+          git restore --source="$GITHUB_SHA" --worktree -- docs sidebars.ts
+          npx docusaurus docs:version "$VERSION"
+          git restore --source=HEAD --worktree -- docs sidebars.ts
+          if [[ "$VERSION" != *-* ]]; then
+            for old in $(jq -r '.[] | select(contains("-"))' versions.json); do
+              base="${old%%-*}"
+              if [ "$(printf '%s\n%s\n' "$base" "$VERSION" | sort -V | tail -1)" = "$VERSION" ]; then
+                echo "removing pre-release $old from the docs"
+                rm -rf "versioned_docs/version-$old" "versioned_sidebars/version-$old-sidebars.json"
+                jq --arg v "$old" 'map(select(. != $v))' versions.json > versions.tmp && mv versions.tmp versions.json
+              fi
+            done
+          fi
+          git add -A versioned_docs versioned_sidebars versions.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add docs for version $VERSION"
+          # main may have moved on, new files don't conflict
+          for _ in 1 2 3; do git pull --rebase -q origin main && git push origin HEAD:main && { echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; exit 0; }; sleep 5; done
+          exit 1
+
+  docs:
+    needs: [docs-version]
+    runs-on: ubuntu-24.04
+    environment:
+      name: docs
+      url: https://docs.warrendns.net
+    env:
+      COMMIT: ${{ needs.docs-version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Deploy docs
+        env:
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_APP: ${{ secrets.COOLIFY_DOCS_APP }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: .github/scripts/coolify.sh deploy "$COMMIT"
+
+      # pushes from GITHUB_TOKEN don't trigger other workflows
+      - name: Deploy main preview
+        env:
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_APP: ${{ secrets.COOLIFY_DOCS_MAIN_APP }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: .github/scripts/coolify.sh deploy "$COMMIT"

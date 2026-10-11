@@ -1,0 +1,56 @@
+name: Draft release
+
+# publishing the draft creates the tag and kicks off release.yml
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+# otherwise two quick pushes leave two drafts
+concurrency:
+  group: draft-release
+  cancel-in-progress: true
+
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # need the tags
+
+      - name: Latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # pre-releases count too, notes for 1.2.0 start after 1.2.0-rc.1
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '[.[] | select(.draft | not)] | first | .tag_name // empty' | head -1)
+          echo "Latest release: ${latest:-none}"
+          echo "LATEST_TAG=$latest" >> "$GITHUB_ENV"
+
+      - name: Release notes and version
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_notes.py "$LATEST_TAG" release_notes.md
+
+      - name: Replace the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.notes.outputs.version }}
+        run: |
+          # only our own drafts
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.draft) | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+(-(alpha|beta|rc)\\.[0-9]+)?$")) | .id' \
+          | while read -r id; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            done
+          flags=""
+          case "$VERSION" in *-*) flags="--prerelease" ;; esac
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft $flags \
+            --title "WarrenDNS $VERSION" --target "$GITHUB_SHA" --notes-file release_notes.md

@@ -1,0 +1,101 @@
+name: Screenshots
+
+# skips if UI + screenshot tool fingerprint already ran (use "force"), and compare.mjs
+# drops images that look the same. demo traffic is random so dashboard/querylog/nodes always differ
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Take the screenshots even if the UI did not change
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - web/**
+      - tools/screenshots/**
+
+concurrency:
+  group: screenshots
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Fingerprint
+        id: fingerprint
+        run: |
+          (cd web && npm ci --no-audit --no-fund && npm run build) >/dev/null
+          {
+            (cd web/dist && find . -type f -print0 | sort -z | xargs -0 sha256sum)
+            git ls-files -s tools/screenshots ':!tools/screenshots/README.md'
+          } | sha256sum | cut -d' ' -f1 > /tmp/fingerprint
+          echo "value=$(cat /tmp/fingerprint)" >> "$GITHUB_OUTPUT"
+
+      # empty cache entry = fingerprint already shot
+      - id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/fingerprint
+          key: screenshots-${{ steps.fingerprint.outputs.value }}
+          lookup-only: true
+
+      - name: Skip
+        if: steps.seen.outputs.cache-hit == 'true' && !inputs.force
+        run: echo "::notice::UI and screenshot tool unchanged since the last run, no screenshots taken"
+
+      # no SF Pro on linux, Inter is the closest
+      - name: Install font
+        if: steps.seen.outputs.cache-hit != 'true' || inputs.force
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.seen.outputs.cache-hit != 'true' || inputs.force
+
+      - name: Build release binary
+        if: steps.seen.outputs.cache-hit != 'true' || inputs.force
+        run: cargo build --release --locked
+
+      - name: Take screenshots
+        if: steps.seen.outputs.cache-hit != 'true' || inputs.force
+        env:
+          CHROME: /usr/bin/google-chrome
+          SCREENSHOT_FONT: Inter
+        run: tools/screenshots/run.sh
+
+      - name: Keep the ones that look the same
+        if: steps.seen.outputs.cache-hit != 'true' || inputs.force
+        run: |
+          node tools/screenshots/compare.mjs docs/images
+          node tools/screenshots/compare.mjs docs/website/static/img
+
+      - name: Commit
+        if: steps.seen.outputs.cache-hit != 'true' || inputs.force
+        run: |
+          git add docs/images docs/website/static/img
+          if git diff --cached --quiet; then
+            echo "no screenshot changed"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the screenshots" -m "$(git diff --cached --name-only | sed 's#.*/#- #')"
+          git push
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.seen.outputs.cache-hit != 'true'
+        with:
+          path: /tmp/fingerprint
+          key: screenshots-${{ steps.fingerprint.outputs.value }}

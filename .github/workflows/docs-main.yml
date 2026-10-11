@@ -1,0 +1,32 @@
+name: Docs main
+
+# preview.docs.warrendns.net = docs from main
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['docs/website/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-main
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: docs-main
+      url: https://preview.docs.warrendns.net
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy main
+        env:
+          COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+          COOLIFY_APP: ${{ secrets.COOLIFY_DOCS_MAIN_APP }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: .github/scripts/coolify.sh deploy "$GITHUB_SHA"
