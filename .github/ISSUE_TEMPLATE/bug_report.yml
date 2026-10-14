@@ -1,0 +1,49 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on the Nodes page.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed with
+      options:
+        - Docker / Docker Compose
+        - deb package
+        - rpm package
+        - Binary
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: OS and architecture
+      placeholder: Debian 13, arm64 (Raspberry Pi 4)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker logs <container>` or `journalctl -u warrendns`. Remove anything private."
+      render: text
