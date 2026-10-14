@@ -1,6 +1,7 @@
 # Contributing
 
 Bug reports, ideas and pull requests are welcome. For security problems see [SECURITY.md](SECURITY.md).
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Issues
 

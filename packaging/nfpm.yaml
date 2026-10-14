@@ -6,7 +6,7 @@ arch: ${ARCH}
 platform: linux
 section: net
 priority: optional
-maintainer: Timo Christeleit <timo@cavefire.net>
+maintainer: Timo Christeleit <info@warrendns.net>
 description: |
   Clustered DNS server with ad blocking and a web UI for local networks.
   Own zones, blocklists and conditional forwarding, managed from one web UI.
