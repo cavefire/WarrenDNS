@@ -84,6 +84,8 @@ The _Settings_ page shows exactly what the next report will send under _Show wha
 
 The events go to our own [Aptabase](https://aptabase.com) server at `https://tele.warrendns.net` over HTTPS (`POST /api/v0/events`). Like any web server it sees the IP address the request comes from. Aptabase derives the country and region and an anonymous user id from it, and stores those but not the address. Events are kept for 5 years.
 
+The privacy policy for the usage statistics is built into WarrenDNS: _Settings_ → _Usage statistics_ → _Privacy policy_. It works without internet access.
+
 If the server can't be reached, nothing happens: the error is logged at debug level and shown on the _Settings_ page, the controller tries again an hour later, and DNS is never affected.
 
 ## Turning it off

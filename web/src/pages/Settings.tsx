@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { api, timeAgo, type Settings, type TelemetryInfo } from '../api';
-import { Card, LoadState, PageHead, ReadOnlyNotice, Toggle, errMsg, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { PrivacyPolicy } from '../components/PrivacyPolicy';
+import { Card, LoadState, Modal, PageHead, ReadOnlyNotice, Toggle, errMsg, useIsAdmin, useLoad, useToast } from '../components/ui';
 
 function Row({ label, help, children }: { label: string; help: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -27,6 +28,7 @@ export default function SettingsPage() {
   const [s, setS] = useState<Settings | null>(null);
   const [nets, setNets] = useState('');
   const [busy, setBusy] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
   const admin = useIsAdmin();
   const toast = useToast();
   useEffect(() => {
@@ -143,6 +145,16 @@ export default function SettingsPage() {
               <a href='https://docs.warrendns.net/docs/telemetry' target='_blank' rel='noreferrer'>
                 Details
               </a>
+              {' · '}
+              <a
+                href='#privacy'
+                onClick={(e) => {
+                  e.preventDefault();
+                  setPrivacy(true);
+                }}
+              >
+                Privacy policy
+              </a>
             </>
           }
         >
@@ -160,6 +172,11 @@ export default function SettingsPage() {
           </div>
         </Row>
       </Card>
+      {privacy && (
+        <Modal title='Privacy policy: usage statistics' wide onClose={() => setPrivacy(false)}>
+          <PrivacyPolicy host={tele?.host ?? 'tele.warrendns.net'} />
+        </Modal>
+      )}
       {admin && dirty && (
         <div className='sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-3 shadow-[0_6px_20px_rgba(0,0,0,.15)]' role='region' aria-label='Unsaved changes'>
           <span className='font-medium'>You have unsaved changes.</span>
