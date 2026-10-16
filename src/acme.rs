@@ -1345,13 +1345,12 @@ mod tests {
         fail_revoke: Mutex<bool>,
         refuse_revoke: Mutex<bool>,
         today: Mutex<bool>,
-        days: Mutex<Option<i64>>,
+        hours: Mutex<Option<i64>>,
         during: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     }
 
     impl FakeCa {
         fn sign(&self, csr_pem: &str) -> String {
-            use chrono::Datelike;
             let mut p = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
             p.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
             p.distinguished_name
@@ -1360,17 +1359,18 @@ mod tests {
             let ca = p.self_signed(&key).unwrap();
             let issuer = rcgen::Issuer::from_params(&p, &key);
             let mut req = rcgen::CertificateSigningRequestParams::from_pem(csr_pem).unwrap();
-            let days = self.days.lock().unwrap_or(90);
+            let at = |t: chrono::DateTime<Utc>| {
+                rcgen::date_time_ymd(1970, 1, 1)
+                    + std::time::Duration::from_secs(t.timestamp() as u64)
+            };
+            let hours = self.hours.lock().unwrap_or(90 * 24);
             let start = if *self.today.lock() {
                 Utc::now()
             } else {
                 Utc::now() - chrono::Duration::days(1)
             };
-            let end = Utc::now() + chrono::Duration::days(days);
-            req.params.not_before =
-                rcgen::date_time_ymd(start.year(), start.month() as u8, start.day() as u8);
-            req.params.not_after =
-                rcgen::date_time_ymd(end.year(), end.month() as u8, end.day() as u8);
+            req.params.not_before = at(start);
+            req.params.not_after = at(Utc::now() + chrono::Duration::hours(hours));
             let cert = req.signed_by(&issuer).unwrap();
             format!("{}{}", cert.pem(), ca.pem())
         }
@@ -1582,7 +1582,7 @@ mod tests {
     async fn renewed_when_a_third_of_the_lifetime_is_left() {
         let w = World::new();
         w.configure();
-        *w.ca.days.lock() = Some(1);
+        *w.ca.hours.lock() = Some(6);
         w.sync();
         w.acme.tick().await;
         let first = w.cert("dns1").unwrap();
@@ -1591,7 +1591,7 @@ mod tests {
             w.cert("dns1").unwrap().info.fingerprint,
             first.info.fingerprint
         );
-        *w.ca.days.lock() = Some(90);
+        *w.ca.hours.lock() = Some(90 * 24);
         w.acme.tick().await;
         let long = w.cert("dns1").unwrap();
         w.acme.tick().await;
