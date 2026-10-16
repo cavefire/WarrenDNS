@@ -76,13 +76,13 @@ The package installs:
 | `/usr/lib/systemd/system/warrendns-update.*` `/usr/lib/warrendns/update.sh` | Updates from the web interface, see [Updates](../updates.md) |
 | `/var/lib/warrendns`                        | Data directory (database, lists, certificates) |
 
-Start it with:
+A fresh install enables and starts the service. Check it with:
 
 ```sh
-sudo systemctl enable --now warrendns
+systemctl status warrendns
 ```
 
-Without `WARREN_ROLE` in the settings file it starts the [setup wizard](../setup-wizard.md) on `https://<host>:8443`. Upgrading the package restarts the service if it was running. Without a repository the web interface can't update it, apt and dnf find no newer version.
+Without `WARREN_ROLE` in the settings file it starts the [setup wizard](../setup-wizard.md) on `https://<host>:8443`. Upgrading the package restarts the service if it was running and leaves it alone if you stopped or disabled it. Without a repository the web interface can't update it, apt and dnf find no newer version.
 
 ## Environment file
 
