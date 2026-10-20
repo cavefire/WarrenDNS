@@ -5,7 +5,7 @@ import { Field, Notice, PageHead, Toggle } from '../components/ui';
 
 export default function Forwarders() {
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead
         title='Conditional forwarding'
         sub='Send a domain and all of its subdomains to dedicated servers, for example the Active Directory domain controllers. A forwarder for a subdomain of a local zone wins over the zone. Servers are tried in order; a failing server is skipped for 15 seconds.'

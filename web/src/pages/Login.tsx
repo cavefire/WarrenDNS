@@ -35,8 +35,8 @@ export default function Login({ onLogin }: { onLogin: (c: Caller) => void }) {
 
   return (
     <div className='grid min-h-screen grid-cols-1 place-items-center bg-bg p-5'>
-      <div className='w-full max-w-[400px]'>
-        <div className={`${brandClass} mb-[18px] justify-center text-[22px]`}>
+      <div className='w-full max-w-100'>
+        <div className={`${brandClass} mb-4.5 justify-center text-[22px]`}>
           <Logo size={34} /> WarrenDNS
         </div>
         <form className='rounded-lg border border-line bg-surface shadow-card' onSubmit={submit}>
@@ -80,11 +80,11 @@ function LocalForm({
 }) {
   return (
     <>
-      <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+      <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
         <label htmlFor='u'>Username</label>
         <input id='u' className='input' autoComplete='username' value={username} onChange={(e) => setUsername(e.target.value)} />
       </div>
-      <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+      <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
         <label htmlFor='p'>Password</label>
         <input id='p' className='input' type='password' autoComplete='current-password' autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
       </div>

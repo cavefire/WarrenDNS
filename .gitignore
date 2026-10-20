@@ -21,3 +21,4 @@ yarn.lock
 /pkgroot
 /release
 /tools/screenshots/out
+.vscode

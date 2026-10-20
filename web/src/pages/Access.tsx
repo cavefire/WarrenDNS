@@ -187,11 +187,8 @@ function SsoCard({ info, onChanged }: { info: OidcInfo; onChanged: () => void })
   };
 
   return (
-    <Card
-      title='Single sign-on'
-      sub='Sign in with an OpenID Connect provider such as Authentik, Keycloak or Microsoft Entra ID. The role comes from the groups in the ID token at every sign-in.'
-    >
-      <div className='flex flex-col gap-4 px-5 py-[18px]'>
+    <Card title='Single sign-on' sub='Sign in with an OpenID Connect provider such as Authentik, Keycloak or Microsoft Entra ID. The role comes from the groups in the ID token at every sign-in.'>
+      <div className='flex flex-col gap-4 px-5 py-4.5'>
         <FormError>{error}</FormError>
         <Toggle checked={s.enabled} onChange={(v) => set({ enabled: v, local_login: v ? s.local_login : true })} label='Single sign-on' />
         {s.enabled && (
@@ -258,7 +255,8 @@ function SsoCard({ info, onChanged }: { info: OidcInfo; onChanged: () => void })
       </div>
     </Card>
   );
-}export default function Access() {
+}
+export default function Access() {
   const admin = useIsAdmin();
   const { me } = useSession();
   const users = useLoad(() => (admin ? api.get<UserInfo[]>('/api/users') : Promise.resolve([])));
@@ -272,7 +270,7 @@ function SsoCard({ info, onChanged }: { info: OidcInfo; onChanged: () => void })
 
   if (!admin) {
     return (
-      <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+      <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
         <PageHead title='Users & API tokens' />
         <Notice>
           You are signed in as <b>{me.name}</b> with read-only access. Managing users and tokens needs the admin role.
@@ -282,7 +280,7 @@ function SsoCard({ info, onChanged }: { info: OidcInfo; onChanged: () => void })
   }
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead title='Users & API tokens' sub='Local accounts and tokens for scripts and configuration management. Single sign-on users get their role from their identity provider groups.' />
       <Card
         title='Local users'

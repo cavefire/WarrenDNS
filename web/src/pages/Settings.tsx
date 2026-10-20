@@ -6,7 +6,7 @@ import { Card, LoadState, Modal, PageHead, ReadOnlyNotice, Toggle, errMsg, useIs
 function Row({ label, help, children }: { label: string; help: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
-    <div className='grid grid-cols-[minmax(220px,1fr)_minmax(260px,1.3fr)] items-start gap-6 border-b border-line-soft px-5 py-[18px] last:border-b-0 max-md:grid-cols-1 max-md:gap-3'>
+    <div className='grid grid-cols-[minmax(220px,1fr)_minmax(260px,1.3fr)] items-start gap-6 border-b border-line-soft px-5 py-4.5 last:border-b-0 max-md:grid-cols-1 max-md:gap-3'>
       <div>
         <div className='font-semibold' id={`${id}-label`}>
           {label}
@@ -41,7 +41,7 @@ export default function SettingsPage() {
   const set = (p: Partial<Settings>) => setS({ ...s, ...p });
   const num = (key: keyof Settings, unit: string, min = 0) => (
     <div className='flex flex-wrap items-center gap-2.5'>
-      <input className='input w-[140px]' type='number' min={min} disabled={!admin} aria-label={unit} value={s[key] as number} onChange={(e) => set({ [key]: Number(e.target.value) })} />
+      <input className='input w-35' type='number' min={min} disabled={!admin} aria-label={unit} value={s[key] as number} onChange={(e) => set({ [key]: Number(e.target.value) })} />
       <span className='text-muted text-small'>{unit}</span>
     </div>
   );
@@ -75,7 +75,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead
         title='Settings'
         sub='Cluster-wide settings. They are replicated to every node.'
@@ -105,7 +105,7 @@ export default function SettingsPage() {
           <Toggle checked={s.blocking_enabled} disabled={!admin} onChange={(v) => set({ blocking_enabled: v })} label={s.blocking_enabled ? 'On' : 'Off'} />
         </Row>
         <Row label='Blocked answer' help='Null answers make clients fail fast without retrying other servers.'>
-          <select className='input w-[260px] max-w-full' disabled={!admin} value={s.block_mode} onChange={(e) => set({ block_mode: e.target.value as Settings['block_mode'] })}>
+          <select className='input w-65 max-w-full' disabled={!admin} value={s.block_mode} onChange={(e) => set({ block_mode: e.target.value as Settings['block_mode'] })}>
             <option value='null'>0.0.0.0 / :: (null IP)</option>
             <option value='nxdomain'>NXDOMAIN (name does not exist)</option>
           </select>
@@ -141,7 +141,8 @@ export default function SettingsPage() {
           label='Send anonymous usage statistics'
           help={
             <>
-              Once a day the controller sends one event per online server to the WarrenDNS statistics server ({tele?.host ?? 'tele.warrendns.net'}): role, WarrenDNS version, OS and version, kernel, the number of servers and anonymous ids of the cluster and the server. No names, IP addresses, configuration or queries. Nodes send nothing themselves.{' '}
+              Once a day the controller sends one event per online server to the WarrenDNS statistics server ({tele?.host ?? 'tele.warrendns.net'}): role, WarrenDNS version, OS and version, kernel, the number
+              of servers and anonymous ids of the cluster and the server. No names, IP addresses, configuration or queries. Nodes send nothing themselves.{' '}
               <a href='https://docs.warrendns.net/docs/telemetry' target='_blank' rel='noreferrer'>
                 Details
               </a>
@@ -166,7 +167,7 @@ export default function SettingsPage() {
             {tele && (
               <details>
                 <summary className='cursor-pointer text-small text-muted'>Show what is sent</summary>
-                <pre className='mt-2 max-h-[320px] overflow-auto rounded border border-line bg-surface-2 p-3.5 font-mono text-xs whitespace-pre'>{JSON.stringify(tele.events, null, 2)}</pre>
+                <pre className='mt-2 max-h-80 overflow-auto rounded border border-line bg-surface-2 p-3.5 font-mono text-xs whitespace-pre'>{JSON.stringify(tele.events, null, 2)}</pre>
               </details>
             )}
           </div>
@@ -178,7 +179,11 @@ export default function SettingsPage() {
         </Modal>
       )}
       {admin && dirty && (
-        <div className='sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-3 shadow-[0_6px_20px_rgba(0,0,0,.15)]' role='region' aria-label='Unsaved changes'>
+        <div
+          className='sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-3 shadow-[0_6px_20px_rgba(0,0,0,.15)]'
+          role='region'
+          aria-label='Unsaved changes'
+        >
           <span className='font-medium'>You have unsaved changes.</span>
           <div className='flex gap-2'>
             <button

@@ -1,7 +1,24 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Copy, ExternalLink, RefreshCw, Server, Trash2 } from 'lucide-react';
-import { api, nodeOutdated, nodeUpdatable, revokeAtCaMessage, timeAgo, UPDATE_METHODS, updateDocsUrl, type JoinRequest, type Listeners, type ListenersInfo, type NodeWeb, type NodeInfo, type NodesResponse, type RevokeAtCa, type ServingStatus, type UpdateInfo } from '../api';
+import {
+  api,
+  nodeOutdated,
+  nodeUpdatable,
+  revokeAtCaMessage,
+  timeAgo,
+  UPDATE_METHODS,
+  updateDocsUrl,
+  type JoinRequest,
+  type Listeners,
+  type ListenersInfo,
+  type NodeWeb,
+  type NodeInfo,
+  type NodesResponse,
+  type RevokeAtCa,
+  type ServingStatus,
+  type UpdateInfo,
+} from '../api';
 import { Card, Confirm, Empty, LoadState, Modal, Notice, PageHead, Toggle, errMsg, sentence, useIsAdmin, useLoad, useToast } from '../components/ui';
 
 function fmtUptime(secs: number): string {
@@ -326,7 +343,8 @@ function ProtocolsCard({ admin }: { admin: boolean }) {
       title='Protocols & web port'
       sub={
         <>
-          Which hosts answer plain DNS (port 53) and DNS over TLS (port 853, uses each host's <Link to='/tls'>TLS certificate</Link>), and what browsers get on a node's web port. Hosts apply changes within seconds of saving.
+          Which hosts answer plain DNS (port 53) and DNS over TLS (port 853, uses each host's <Link to='/tls'>TLS certificate</Link>), and what browsers get on a node's web port. Hosts apply changes within
+          seconds of saving.
         </>
       }
       actions={
@@ -598,19 +616,13 @@ export default function Nodes() {
                           <span className='text-faint'>-</span>
                         )}
                       </td>
-                      <td className='truncate font-mono text-small'>
-                        {n.address || '-'}
-                      </td>
+                      <td className='truncate font-mono text-small'>{n.address || '-'}</td>
                       <td className='text-right tabular-nums'>{n.last_seen ? n.qps : '-'}</td>
                       <td className='text-small whitespace-nowrap text-muted'>{timeAgo(n.last_seen)}</td>
                       <td onClick={(e) => e.stopPropagation()}>
                         {/* fixed slots, an absent button leaves its gap */}
                         <div className='flex justify-end gap-1'>
-                          {outdated ? (
-                            <UpdateButton icon n={n} target={data.target_version} onUpdate={() => setUpdate(n)} />
-                          ) : (
-                            <span className='w-7.5' />
-                          )}
+                          {outdated ? <UpdateButton icon n={n} target={data.target_version} onUpdate={() => setUpdate(n)} /> : <span className='w-7.5' />}
                           {admin ? (
                             // disabled buttons get no pointer events in every browser, the wrapper takes the hover
                             <span className={`inline-flex ${controller ? 'cursor-not-allowed' : ''}`} title={controller ? "The controller can't be removed" : 'Remove from cluster'}>
@@ -748,7 +760,9 @@ WARREN_JOIN_TOKEN=${joinTokenHint(data.join_token_source)}`}
           }}
         >
           {update.update?.method === 'binary' ? 'It downloads the release from GitHub, replaces its executable and restarts.' : `It installs the new package with ${update.update?.method}, which restarts it.`}{' '}
-          {update.role === 'controller' ? 'The web interface is gone for a few seconds and comes back with the new version.' : 'It answers DNS again a few seconds later, the other servers keep answering in the meantime.'}
+          {update.role === 'controller'
+            ? 'The web interface is gone for a few seconds and comes back with the new version.'
+            : 'It answers DNS again a few seconds later, the other servers keep answering in the meantime.'}
         </Confirm>
       )}
       {remove && (
@@ -764,7 +778,9 @@ WARREN_JOIN_TOKEN=${joinTokenHint(data.join_token_source)}`}
             reload();
           }}
         >
-          The controller stops accepting the certificate of <b>{remove}</b> right away. The server keeps answering DNS with its last configuration until you stop it. If it has the join token (<span className='font-mono'>WARREN_JOIN_TOKEN</span>), it is admitted again on its next contact: stop it or take the token off it first, or give the controller a new join token. Without the token, its next contact shows up here as a join request. Its TLS certificate is removed and revoked if it came from Let's Encrypt; so is the shared certificate of older versions if it is still in use.
+          The controller stops accepting the certificate of <b>{remove}</b> right away. The server keeps answering DNS with its last configuration until you stop it. If it has the join token (
+          <span className='font-mono'>WARREN_JOIN_TOKEN</span>), it is admitted again on its next contact: stop it or take the token off it first, or give the controller a new join token. Without the token, its
+          next contact shows up here as a join request. Its TLS certificate is removed and revoked if it came from Let's Encrypt; so is the shared certificate of older versions if it is still in use.
         </Confirm>
       )}
     </div>

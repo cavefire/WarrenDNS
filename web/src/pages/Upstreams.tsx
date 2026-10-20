@@ -19,7 +19,7 @@ const ADDRESS_HINT: Record<Upstream['protocol'], [string, string]> = {
 
 export default function Upstreams() {
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead
         title='Upstream resolvers'
         sub='Names that are not local, not blocked and not forwarded are resolved here. The enabled upstream with the lowest priority is used; the next one takes over when it fails.'

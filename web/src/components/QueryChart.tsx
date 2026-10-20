@@ -60,13 +60,13 @@ export default function QueryChart({ series, hours }: { series: Bucket[]; hours:
   return (
     <div className='flex flex-col gap-2.5'>
       <div className='flex flex-wrap items-center gap-2.5 justify-between'>
-        <div className='flex flex-wrap gap-[18px] text-[13px] text-muted [&_b]:text-fg [&_b]:tabular-nums' aria-label='Legend'>
+        <div className='flex flex-wrap gap-4.5 text-[13px] text-muted [&_b]:text-fg [&_b]:tabular-nums' aria-label='Legend'>
           <span>
-            <span className='mr-1.5 inline-block size-2.5 rounded-[2px] align-[-1px] bg-series-allowed' />
+            <span className='mr-1.5 inline-block size-2.5 rounded-xs align-[-1px] bg-series-allowed' />
             Allowed <b>{fmtNumber(totalAllowed)}</b>
           </span>
           <span>
-            <span className='mr-1.5 inline-block size-2.5 rounded-[2px] align-[-1px] bg-series-blocked' />
+            <span className='mr-1.5 inline-block size-2.5 rounded-xs align-[-1px] bg-series-blocked' />
             Blocked <b>{fmtNumber(totalBlocked)}</b>
           </span>
           <span className='text-muted text-small'>per {minutes === 1 ? 'minute' : `${minutes} minutes`}</span>
@@ -76,7 +76,7 @@ export default function QueryChart({ series, hours }: { series: Bucket[]; hours:
         </button>
       </div>
       {table ? (
-        <div className='overflow-x-auto max-h-[260px] overflow-y-auto'>
+        <div className='overflow-x-auto max-h-65 overflow-y-auto'>
           <table className='tbl'>
             <thead>
               <tr>
@@ -133,7 +133,7 @@ export default function QueryChart({ series, hours }: { series: Bucket[]; hours:
           </svg>
           {h && hover !== null && ref.current && (
             <div
-              className='pointer-events-none absolute z-5 min-w-[150px] rounded-md border border-line bg-surface px-2.5 py-2 text-small shadow-[0_4px_14px_rgba(0,0,0,.12)]'
+              className='pointer-events-none absolute z-5 min-w-37.5 rounded-md border border-line bg-surface px-2.5 py-2 text-small shadow-[0_4px_14px_rgba(0,0,0,.12)]'
               style={{ left: Math.min(((L + hover * slot) / W) * ref.current.clientWidth + 12, ref.current.clientWidth - 170), top: 8 }}
             >
               <div className='mb-1 font-semibold'>
@@ -142,14 +142,14 @@ export default function QueryChart({ series, hours }: { series: Bucket[]; hours:
               </div>
               <div className='flex items-center justify-between gap-2'>
                 <span>
-                  <span className='mr-1.5 inline-block size-2.5 rounded-[2px] align-[-1px] bg-series-allowed' />
+                  <span className='mr-1.5 inline-block size-2.5 rounded-xs align-[-1px] bg-series-allowed' />
                   Allowed
                 </span>
                 <b>{h.allowed.toLocaleString()}</b>
               </div>
               <div className='flex items-center justify-between gap-2'>
                 <span>
-                  <span className='mr-1.5 inline-block size-2.5 rounded-[2px] align-[-1px] bg-series-blocked' />
+                  <span className='mr-1.5 inline-block size-2.5 rounded-xs align-[-1px] bg-series-blocked' />
                   Blocked
                 </span>
                 <b>{h.blocked.toLocaleString()}</b>

@@ -119,9 +119,7 @@ const NAV: { title: string; items: { to: string; label: string; icon: ReactNode 
 ];
 
 function whereAmI(path: string) {
-  for (const g of NAV)
-    for (const i of g.items)
-      if (i.to === '/' ? path === '/' : path === i.to || path.startsWith(`${i.to}/`)) return { section: g.title, page: i };
+  for (const g of NAV) for (const i of g.items) if (i.to === '/' ? path === '/' : path === i.to || path.startsWith(`${i.to}/`)) return { section: g.title, page: i };
   return null;
 }
 
@@ -214,13 +212,7 @@ function UpdateBadge() {
 function Topbar({ me, logout, menuOpen, setMenuOpen }: { me: Caller; logout: () => void; menuOpen: boolean; setMenuOpen: (v: boolean) => void }) {
   return (
     <header className='sticky top-0 z-40 col-span-full flex items-center gap-4 border-b border-line bg-surface px-5 max-md:gap-2.5 max-md:px-3'>
-      <button
-        className='btn btn-ghost btn-icon text-fg md:hidden'
-        aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-        aria-expanded={menuOpen}
-        aria-controls='main-nav'
-        onClick={() => setMenuOpen(!menuOpen)}
-      >
+      <button className='btn btn-ghost btn-icon text-fg md:hidden' aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls='main-nav' onClick={() => setMenuOpen(!menuOpen)}>
         {menuOpen ? <X /> : <Menu />}
       </button>
       <a className={brandClass} href='/'>

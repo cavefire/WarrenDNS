@@ -44,7 +44,7 @@ export default function Lookup() {
 
   const [badge, label] = res ? (STATUS[res.status] ?? ['', res.status]) : ['', ''];
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead title='Lookup tool' sub='Resolve a name the way a given client would, and see every step: access control, local zones, client policy, blocking, forwarders, cache and upstreams.' />
       <div className='rounded-lg border border-line bg-surface shadow-card'>
         <div className='p-5'>
@@ -89,7 +89,7 @@ export default function Lookup() {
             <ol>
               {res.steps.map((s, i) => (
                 <li key={i} className='grid grid-cols-[110px_1fr] items-baseline gap-3.5 border-b border-line-soft px-5 py-2.5 last:border-b-0'>
-                  <span className='text-[11.5px] font-semibold tracking-[.05em] text-muted uppercase'>{s.stage}</span>
+                  <span className='text-[11.5px] font-semibold tracking-wider text-muted uppercase'>{s.stage}</span>
                   <span>{s.detail}</span>
                 </li>
               ))}
@@ -119,7 +119,7 @@ export default function Lookup() {
                           <span className='badge type'>{r.type}</span>
                         </td>
                         <td className='text-right tabular-nums'>{r.ttl}</td>
-                        <td className='font-mono text-small break-all max-w-[460px]'>{r.data}</td>
+                        <td className='font-mono text-small break-all max-w-115'>{r.data}</td>
                       </tr>
                     ))}
                   </tbody>

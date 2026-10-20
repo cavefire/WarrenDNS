@@ -175,17 +175,17 @@ export default function Setup({ info }: { info: SetupInfo }) {
         <h2>Create a new cluster</h2>
         <p className='leading-normal text-muted'>This server becomes the controller. It keeps the configuration, runs this web interface and sends every change to the nodes.</p>
         <FormError>{error}</FormError>
-        <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+        <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
           <label htmlFor='name'>Server name</label>
           <input id='name' className='input' value={name} onChange={(e) => setName(e.target.value)} required />
           <span className='text-xs text-faint'>Shown in the node list and the query log.</span>
         </div>
-        <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+        <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
           <label htmlFor='pw'>Password for the account admin</label>
           <input id='pw' className='input' type='password' autoComplete='new-password' autoFocus minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} required />
           <span className='text-xs text-faint'>At least {MIN_PASSWORD} characters. You can add more users later.</span>
         </div>
-        <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+        <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
           <label htmlFor='pw2'>Repeat the password</label>
           <input id='pw2' className='input' type='password' autoComplete='new-password' value={password2} onChange={(e) => setPassword2(e.target.value)} required />
         </div>
@@ -212,12 +212,12 @@ export default function Setup({ info }: { info: SetupInfo }) {
         <h2>Join an existing cluster</h2>
         <p className='leading-normal text-muted'>This server becomes a node. It answers DNS with the configuration of the controller and reports its statistics there.</p>
         <FormError>{error}</FormError>
-        <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+        <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
           <label htmlFor='name'>Server name</label>
           <input id='name' className='input' value={name} onChange={(e) => setName(e.target.value)} required />
           <span className='text-xs text-faint'>The controller lists the node under this name.</span>
         </div>
-        <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+        <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
           <label htmlFor='controller'>Address of the controller</label>
           <input id='controller' className='input' autoFocus placeholder='https://192.168.1.10:8443' value={controller} onChange={(e) => setController(e.target.value)} required />
           <span className='text-xs text-faint'>The address you open the controller's web interface with.</span>
@@ -246,7 +246,7 @@ export default function Setup({ info }: { info: SetupInfo }) {
         <p className='leading-normal text-muted'>WarrenDNS is not configured yet. What should this server be?</p>
         <div className='grid gap-3'>
           <button
-            className='flex cursor-pointer items-start gap-3.5 rounded-lg border border-line bg-surface p-4 text-left leading-[1.45] hover:border-primary hover:bg-primary-soft focus-visible:border-primary focus-visible:bg-primary-soft focus-visible:outline-none [&>svg]:mt-px [&>svg]:size-[22px] [&>svg]:flex-none [&>svg]:text-primary [&_b]:mb-[3px] [&_b]:block [&_span]:text-[13px] [&_span]:text-muted'
+            className='flex cursor-pointer items-start gap-3.5 rounded-lg border border-line bg-surface p-4 text-left leading-[1.45] hover:border-primary hover:bg-primary-soft focus-visible:border-primary focus-visible:bg-primary-soft focus-visible:outline-none [&>svg]:mt-px [&>svg]:size-5.5 [&>svg]:flex-none [&>svg]:text-primary [&_b]:mb-0.75 [&_b]:block [&_span]:text-[13px] [&_span]:text-muted'
             onClick={() => setMode('controller')}
           >
             <Server />
@@ -256,7 +256,7 @@ export default function Setup({ info }: { info: SetupInfo }) {
             </div>
           </button>
           <button
-            className='flex cursor-pointer items-start gap-3.5 rounded-lg border border-line bg-surface p-4 text-left leading-[1.45] hover:border-primary hover:bg-primary-soft focus-visible:border-primary focus-visible:bg-primary-soft focus-visible:outline-none [&>svg]:mt-px [&>svg]:size-[22px] [&>svg]:flex-none [&>svg]:text-primary [&_b]:mb-[3px] [&_b]:block [&_span]:text-[13px] [&_span]:text-muted'
+            className='flex cursor-pointer items-start gap-3.5 rounded-lg border border-line bg-surface p-4 text-left leading-[1.45] hover:border-primary hover:bg-primary-soft focus-visible:border-primary focus-visible:bg-primary-soft focus-visible:outline-none [&>svg]:mt-px [&>svg]:size-5.5 [&>svg]:flex-none [&>svg]:text-primary [&_b]:mb-0.75 [&_b]:block [&_span]:text-[13px] [&_span]:text-muted'
             onClick={() => setMode('node')}
           >
             <Network />
@@ -275,8 +275,8 @@ export default function Setup({ info }: { info: SetupInfo }) {
 
   return (
     <div className='grid min-h-screen place-items-center bg-bg p-5'>
-      <div className='w-[560px] max-w-full'>
-        <div className={`${brandClass} mb-[18px] justify-center text-[22px]`}>
+      <div className='w-140 max-w-full'>
+        <div className={`${brandClass} mb-4.5 justify-center text-[22px]`}>
           <Logo size={34} /> WarrenDNS
         </div>
         <div className='rounded-lg border border-line bg-surface shadow-card'>

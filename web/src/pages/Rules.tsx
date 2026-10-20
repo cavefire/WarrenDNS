@@ -5,7 +5,7 @@ import { Field, PageHead, Toggle } from '../components/ui';
 
 export default function Rules() {
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead title='Allow & block rules' sub='Your own rules. Allow rules win over everything else, then your block rules, then the subscribed lists.' />
       <CrudCard<Rule>
         path='/api/rules'

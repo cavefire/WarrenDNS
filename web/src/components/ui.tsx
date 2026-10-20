@@ -96,7 +96,7 @@ export function Field({ label, hint, children }: { label: ReactNode; hint?: Reac
   let id: string | undefined;
   let control = children;
   if (isValidElement(children) && typeof children.type === 'string' && FORM_CONTROLS.includes(children.type)) {
-    const el = children as ReactElement<{ id?: string; 'aria-describedby'?: string }>;
+    const el = children as ReactElement<{ 'id'?: string; 'aria-describedby'?: string }>;
     id = el.props.id ?? auto;
     control = cloneElement(el, { id, 'aria-describedby': hint ? `${id}-hint` : el.props['aria-describedby'] });
   }

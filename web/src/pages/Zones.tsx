@@ -149,7 +149,7 @@ export default function Zones() {
   const list = data?.filter((z) => z.name.includes(q.toLowerCase()));
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead
         title='Zones & records'
         sub='Zones served by every node in the cluster. Select a zone to manage its DNS records.'
@@ -163,7 +163,7 @@ export default function Zones() {
       />
       <div className='rounded-lg border border-line bg-surface shadow-card'>
         <div className='flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-4'>
-          <div className='relative w-[320px] max-w-full [&_.input]:pl-8 [&>svg]:absolute [&>svg]:top-[9px] [&>svg]:left-2.5 [&>svg]:size-4 [&>svg]:text-faint'>
+          <div className='relative w-[320px] max-w-full [&_.input]:pl-8 [&>svg]:absolute [&>svg]:top-2.25 [&>svg]:left-2.5 [&>svg]:size-4 [&>svg]:text-faint'>
             <Search />
             <input className='input' placeholder='Search zones' aria-label='Search zones' value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
@@ -192,7 +192,7 @@ export default function Zones() {
               className='grid grid-cols-[1fr_auto_auto_auto] items-center gap-6 border-b border-line-soft px-5 py-4 text-fg last:border-b-0 hover:bg-[#fafbfc] hover:no-underline max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:gap-y-1.5'
             >
               <div className='flex min-w-0 items-center gap-2.5 text-[15px] font-semibold max-sm:col-start-1 max-sm:row-start-1'>
-                <span className={`grid size-[34px] flex-none place-items-center rounded-md [&>svg]:size-[18px] ${z.reverse ? 'bg-[#eef1f5] text-[#4a5868]' : 'bg-accent-soft text-accent'}`}>
+                <span className={`grid size-8.5 flex-none place-items-center rounded-md [&>svg]:size-4.5 ${z.reverse ? 'bg-[#eef1f5] text-[#4a5868]' : 'bg-accent-soft text-accent'}`}>
                   {z.reverse ? <RotateCcw /> : <Globe />}
                 </span>
                 <div>
@@ -210,7 +210,7 @@ export default function Zones() {
                   <span className='dot ok' /> Active
                 </span>
               </span>
-              <span className='min-w-[150px] text-small text-muted max-sm:col-start-1 max-sm:row-start-3 max-sm:pl-11'>
+              <span className='min-w-37.5 text-small text-muted max-sm:col-start-1 max-sm:row-start-3 max-sm:pl-11'>
                 {z.records} records · updated {timeAgo(z.updated_at)}
               </span>
               <ChevronRight size={18} className='text-faint max-sm:col-start-2 max-sm:row-span-3 max-sm:row-start-1' aria-hidden />

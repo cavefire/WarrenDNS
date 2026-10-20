@@ -17,7 +17,7 @@ export default function Blocklists() {
   const st = (id: string) => status?.find((s) => s.id === id);
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead
         title='Blocklists'
         sub='Subscribed lists in hosts, AdGuard/Adblock (||domain^) or plain domain format. Every node downloads them itself and refreshes them on the schedule set in Settings.'
@@ -54,7 +54,7 @@ export default function Blocklists() {
           {
             label: 'URL',
             render: (b) => (
-              <span className='block max-w-[380px] truncate font-mono text-small' title={b.url}>
+              <span className='block max-w-95 truncate font-mono text-small' title={b.url}>
                 {b.url}
               </span>
             ),
@@ -92,7 +92,7 @@ export default function Blocklists() {
               <input className='input' placeholder='https://…' value={b.url} onChange={(e) => set({ url: e.target.value })} />
             </Field>
             {!b.id && (
-              <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+              <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
                 <span className='text-small font-semibold text-muted'>Suggestions</span>
                 <div className='flex flex-wrap items-center gap-2.5'>
                   {SUGGESTED.map(([n, u]) => (

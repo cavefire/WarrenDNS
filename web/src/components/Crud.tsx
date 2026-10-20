@@ -99,13 +99,13 @@ export function CrudCard<T extends { id: string }>({
           <table className='tbl'>
             <thead>
               <tr>
-                {toggle && <th className='w-[70px]'>On</th>}
+                {toggle && <th className='w-17.5'>On</th>}
                 {columns.map((c) => (
                   <th key={c.label} style={{ width: c.width }}>
                     {c.label}
                   </th>
                 ))}
-                <th className='w-[110px]'>
+                <th className='w-27.5'>
                   <span className='sr-only'>Actions</span>
                 </th>
               </tr>

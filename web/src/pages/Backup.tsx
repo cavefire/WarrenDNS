@@ -9,7 +9,7 @@ export default function Backup() {
   const [pending, setPending] = useState<{ name: string; data: unknown } | null>(null);
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead
         title='Backup & restore'
         sub='The backup holds the complete replicated configuration: zones, records, forwarders, upstreams, lists, rules and settings. Users, API tokens and secrets are not included.'

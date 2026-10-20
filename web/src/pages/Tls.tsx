@@ -25,7 +25,7 @@ const lines = (s: string) => s.split(/[\s,]+/).filter(Boolean);
 function PemField({ label, placeholder, accept, value, onChange }: { label: string; placeholder: string; accept: string; value: string; onChange: (v: string) => void }) {
   const id = useId();
   return (
-    <div className='flex min-w-0 flex-col gap-[5px]'>
+    <div className='flex min-w-0 flex-col gap-1.25'>
       <div className='flex min-h-7 items-center justify-between gap-2'>
         <label htmlFor={id} className='text-small font-semibold text-muted'>
           {label}
@@ -88,7 +88,8 @@ function UploadModal({ host, onClose, onDone }: { host: HostCertInfo; onClose: (
         <button type='button' className='text-primary hover:underline' onClick={() => downloadCsr(host.name).catch((e) => setError(errMsg(e)))}>
           Download the signing request
         </button>{' '}
-        of {host.name}, have your CA sign it and paste the certificate followed by its intermediate certificates (PEM). No private key: it stays on {host.name}. Let's Encrypt leaves a host with an uploaded certificate alone.
+        of {host.name}, have your CA sign it and paste the certificate followed by its intermediate certificates (PEM). No private key: it stays on {host.name}. Let's Encrypt leaves a host with an uploaded
+        certificate alone.
       </p>
       <PemField label='Certificate chain' placeholder='-----BEGIN CERTIFICATE-----' accept='.pem,.crt,.cer' value={chain} onChange={setChain} />
     </Modal>
@@ -150,7 +151,7 @@ function HostsCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
                 <td>
                   <b>{h.name}</b> <span className='text-faint'>{h.role}</span>
                 </td>
-                <td className='min-w-[180px] font-mono text-small wrap-anywhere'>{h.names.length ? h.names.join(', ') : <span className='text-faint'>-</span>}</td>
+                <td className='min-w-45 font-mono text-small wrap-anywhere'>{h.names.length ? h.names.join(', ') : <span className='text-faint'>-</span>}</td>
                 <td className='text-small'>
                   {h.certificate ? (
                     <div className='flex flex-col gap-0.5'>
@@ -171,14 +172,32 @@ function HostsCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
                 {admin && (
                   <td className='text-right whitespace-nowrap'>
                     {info.acme.enabled && h.certificate?.source !== 'upload' && (
-                      <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Renew ${h.name}`} title="Request a new certificate from Let's Encrypt" disabled={h.acme?.running} onClick={() => act(() => api.post(`/api/tls/acme/renew?host=${encodeURIComponent(h.name)}`), `Requesting a certificate for ${h.name}`)}>
+                      <button
+                        className='btn btn-ghost btn-sm btn-icon'
+                        aria-label={`Renew ${h.name}`}
+                        title="Request a new certificate from Let's Encrypt"
+                        disabled={h.acme?.running}
+                        onClick={() => act(() => api.post(`/api/tls/acme/renew?host=${encodeURIComponent(h.name)}`), `Requesting a certificate for ${h.name}`)}
+                      >
                         <RefreshCw />
                       </button>
                     )}
-                    <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Download the signing request of ${h.name}`} title='Download the signing request (CSR)' disabled={!h.csr} onClick={() => downloadCsr(h.name).catch((e) => toast(errMsg(e), true))}>
+                    <button
+                      className='btn btn-ghost btn-sm btn-icon'
+                      aria-label={`Download the signing request of ${h.name}`}
+                      title='Download the signing request (CSR)'
+                      disabled={!h.csr}
+                      onClick={() => downloadCsr(h.name).catch((e) => toast(errMsg(e), true))}
+                    >
                       <Download />
                     </button>
-                    <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Upload a certificate for ${h.name}`} title='Upload a certificate signed by your CA' disabled={!h.csr} onClick={() => setUpload(h)}>
+                    <button
+                      className='btn btn-ghost btn-sm btn-icon'
+                      aria-label={`Upload a certificate for ${h.name}`}
+                      title='Upload a certificate signed by your CA'
+                      disabled={!h.csr}
+                      onClick={() => setUpload(h)}
+                    >
                       <Upload />
                     </button>
                     {h.certificate && (
@@ -244,7 +263,7 @@ function NamesCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
         )
       }
     >
-      <div className='grid grid-cols-2 gap-4 px-5 py-[18px] max-[1000px]:grid-cols-1'>
+      <div className='grid grid-cols-2 gap-4 px-5 py-4.5 max-[1000px]:grid-cols-1'>
         <Field label='On every host' hint='One name for clients that resolves to all hosts, e.g. dns.example.com.'>
           <textarea className='input font-mono' rows={3} disabled={!admin} placeholder='dns.example.com' value={shared} onChange={(e) => setShared(e.target.value)} />
         </Field>
@@ -294,9 +313,10 @@ function LetsEncrypt({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
 
   return (
     <Card title="Let's Encrypt" sub={a.enabled ? 'On: requests and renews the certificate of every host.' : 'Off. Once on, it requests and renews the certificate of every host.'}>
-      <div className='flex flex-col gap-4 px-5 py-[18px]'>
+      <div className='flex flex-col gap-4 px-5 py-4.5'>
         <p className='text-[13px] leading-[1.45] text-muted'>
-          Each host sends a signing request for its names, the controller proves that you own them with a temporary TXT record created through the Cloudflare API and gets the certificate. Nothing has to be reachable from the internet, and no host's key ever leaves it.
+          Each host sends a signing request for its names, the controller proves that you own them with a temporary TXT record created through the Cloudflare API and gets the certificate. Nothing has to be
+          reachable from the internet, and no host's key ever leaves it.
         </p>
         <div className='grid grid-cols-2 gap-4 max-[1000px]:grid-cols-1'>
           <Field
@@ -307,7 +327,15 @@ function LetsEncrypt({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
               </>
             }
           >
-            <input className='input' type='password' autoComplete='off' disabled={!admin} placeholder={a.token_set ? 'Saved. Leave empty to keep it.' : ''} value={token} onChange={(e) => setToken(e.target.value)} />
+            <input
+              className='input'
+              type='password'
+              autoComplete='off'
+              disabled={!admin}
+              placeholder={a.token_set ? 'Saved. Leave empty to keep it.' : ''}
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+            />
           </Field>
           <Field label='Email (optional)' hint="Let's Encrypt writes here about problems with your account.">
             <input className='input' type='email' disabled={!admin} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -317,13 +345,20 @@ function LetsEncrypt({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
         <Toggle checked={staging} disabled={!admin} onChange={setStaging} label="Use the Let's Encrypt test server (its certificates are not trusted)" />
         {a.enabled && a.short_lived && info.certificates.some((h) => h.certificate?.source === 'acme' && lifetime(h.certificate) > 10) && (
           <Notice warn>
-            Some hosts have certificates valid for {Math.max(...info.certificates.filter((h) => h.certificate?.source === 'acme').map((h) => lifetime(h.certificate!)))} days, not short-lived ones: they were issued before short-lived certificates were turned on, or the server doesn't offer them. They're renewed when a third of their lifetime is left, and a removed host's certificate stays valid until it is revoked.
+            Some hosts have certificates valid for {Math.max(...info.certificates.filter((h) => h.certificate?.source === 'acme').map((h) => lifetime(h.certificate!)))} days, not short-lived ones: they were
+            issued before short-lived certificates were turned on, or the server doesn't offer them. They're renewed when a third of their lifetime is left, and a removed host's certificate stays valid until it
+            is revoked.
           </Notice>
         )}
         {a.revocations.some((r) => !r.gave_up) && (
           <Notice warn>
-            Waiting to revoke {a.revocations.filter((r) => !r.gave_up).map((r) => `the certificate of ${r.host}`).join(', ')}
-            {a.revocations.some((r) => !r.gave_up && r.last_error) && `: ${a.revocations.find((r) => !r.gave_up && r.last_error)?.last_error}`}. Tried again after a minute, then with longer pauses up to 6 hours.
+            Waiting to revoke{' '}
+            {a.revocations
+              .filter((r) => !r.gave_up)
+              .map((r) => `the certificate of ${r.host}`)
+              .join(', ')}
+            {a.revocations.some((r) => !r.gave_up && r.last_error) && `: ${a.revocations.find((r) => !r.gave_up && r.last_error)?.last_error}`}. Tried again after a minute, then with longer pauses up to 6
+            hours.
           </Notice>
         )}
         {a.revocations
@@ -389,18 +424,22 @@ function WebCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
         )
       }
     >
-      <div className='flex flex-col gap-4 px-5 py-[18px]'>
+      <div className='flex flex-col gap-4 px-5 py-4.5'>
         <Toggle checked={enabled} disabled={!admin} onChange={setEnabled} label="Use each host's certificate for the web interface and the redirect page of nodes" />
         {info.web.controller_file && (
           <Notice>
             The controller has its own certificate file (<code>WARREN_TLS_CERT</code>), which it keeps using instead.
           </Notice>
         )}
-        <Field label='Controller address for browsers (optional)' hint='Nodes send browsers to this address instead of the one they joined with, so the certificate matches. How nodes connect to the controller does not change.'>
-          <input className='input max-w-[520px] font-mono' disabled={!admin} placeholder={example} value={url} onChange={(e) => setUrl(e.target.value)} />
+        <Field
+          label='Controller address for browsers (optional)'
+          hint='Nodes send browsers to this address instead of the one they joined with, so the certificate matches. How nodes connect to the controller does not change.'
+        >
+          <input className='input max-w-130 font-mono' disabled={!admin} placeholder={example} value={url} onChange={(e) => setUrl(e.target.value)} />
         </Field>
         <p className='text-[13px] leading-[1.45] text-muted'>
-          A certificate is only valid for its names. Open the interface by name, e.g. <span className='font-mono break-all'>{example}</span>, not by IP address. The name has to be on the controller's certificate and resolve to the controller.
+          A certificate is only valid for its names. Open the interface by name, e.g. <span className='font-mono break-all'>{example}</span>, not by IP address. The name has to be on the controller's
+          certificate and resolve to the controller.
         </p>
       </div>
     </Card>
@@ -418,7 +457,7 @@ export default function TlsPage() {
   const shared = data.names.shared.find((n) => !n.startsWith('*.'));
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead title='TLS certificates' sub='Every host has its own key and certificate. DNS over TLS (port 853) uses it, and the web interface can too.' />
       <ReadOnlyNotice />
 
@@ -434,7 +473,9 @@ export default function TlsPage() {
           }
           sub={
             <>
-                Hosts keep serving the old shared certificate for <span className='font-mono'>{data.legacy.names.join(', ')}</span> (until {day(data.legacy.not_after)}) until they have their own. Once every online host serves its own, the controller {data.legacy.source === 'acme' ? 'revokes the old one and ' : ''}deletes it, and so do the nodes. Removing a node ends it right away, since that node has its key.
+              Hosts keep serving the old shared certificate for <span className='font-mono'>{data.legacy.names.join(', ')}</span> (until {day(data.legacy.not_after)}) until they have their own. Once every
+              online host serves its own, the controller {data.legacy.source === 'acme' ? 'revokes the old one and ' : ''}deletes it, and so do the nodes. Removing a node ends it right away, since that node has
+              its key.
               {data.legacy.source !== 'acme' && ' It came from your own CA: revoke it there when it is gone.'}
             </>
           }
@@ -479,7 +520,15 @@ export default function TlsPage() {
                         <b>{n.name}</b> <span className='text-faint'>{n.role}</span>
                       </td>
                       <td className='font-mono text-small'>
-                        {!n.dot ? <span className='text-faint'>Needs an update</span> : n.dot.error ? <span className='text-danger'>{sentence(n.dot.error)}</span> : n.dot.listening.length ? n.dot.listening.join(', ') : <span className='text-faint'>Starting…</span>}
+                        {!n.dot ? (
+                          <span className='text-faint'>Needs an update</span>
+                        ) : n.dot.error ? (
+                          <span className='text-danger'>{sentence(n.dot.error)}</span>
+                        ) : n.dot.listening.length ? (
+                          n.dot.listening.join(', ')
+                        ) : (
+                          <span className='text-faint'>Starting…</span>
+                        )}
                       </td>
                       <td>
                         {!n.dot ? (

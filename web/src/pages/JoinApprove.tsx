@@ -20,7 +20,7 @@ export default function JoinApprove() {
 
   if (error) {
     return (
-      <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+      <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
         <PageHead title='Join request' />
         <div className='rounded-lg border border-line bg-surface shadow-card'>
           <Empty icon={<Server />} title='This join request does not exist or has expired'>
@@ -51,9 +51,9 @@ export default function JoinApprove() {
   };
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead title='Join request' sub='A server asks to join this cluster. Once approved it receives the complete configuration and answers DNS.' />
-      <div className='max-w-[680px]'>
+      <div className='max-w-170'>
         <Card
           title={r.name}
           sub={
@@ -86,7 +86,8 @@ export default function JoinApprove() {
                 </div>
                 {r.replaces && (
                   <Notice warn>
-                    <b>{r.replaces}</b> is already a member with another certificate. Approving replaces it: the old server is no longer admitted and its TLS certificate is removed and revoked. Approve only if {r.replaces} was reinstalled.
+                    <b>{r.replaces}</b> is already a member with another certificate. Approving replaces it: the old server is no longer admitted and its TLS certificate is removed and revoked. Approve only if{' '}
+                    {r.replaces} was reinstalled.
                   </Notice>
                 )}
                 <Notice warn>

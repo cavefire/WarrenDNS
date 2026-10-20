@@ -12,8 +12,8 @@ function TopList({ title, items, blocked, link }: { title: string; items: [strin
       <div className='flex flex-col py-2'>
         {items.length === 0 && <div className='text-muted text-small py-3 px-5'>No data yet.</div>}
         {items.map(([k, n]) => (
-          <div key={k} className='relative flex justify-between gap-3 px-5 py-[7px] text-[13px] [&>span]:relative [&>span]:z-1'>
-            <span className={`absolute! top-[3px] bottom-[3px] left-0 z-0! rounded-r ${blocked ? 'bg-accent-soft' : 'bg-primary-soft'}`} style={{ width: `${(n / max) * 100}%` }} />
+          <div key={k} className='relative flex justify-between gap-3 px-5 py-1.75 text-[13px] [&>span]:relative [&>span]:z-1'>
+            <span className={`absolute! top-0.75 bottom-0.75 left-0 z-0! rounded-r ${blocked ? 'bg-accent-soft' : 'bg-primary-soft'}`} style={{ width: `${(n / max) * 100}%` }} />
             <span className='truncate'>
               <Link to={link(k)}>{k}</Link>
             </span>
@@ -78,14 +78,14 @@ export default function Dashboard() {
   const { data: s, error, reload } = useLoad(() => api.get<Stats>(`/api/stats?hours=${hours}`), [hours], 10_000);
   if (!s) return <LoadState error={error} retry={reload} what='the statistics' />;
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead
         title='Overview'
         sub='Traffic, blocking and health for the whole cluster.'
         actions={
           <>
             <BlockingControl stats={s} reload={reload} />
-            <select className='input w-[150px]' value={hours} onChange={(e) => setHours(Number(e.target.value))} aria-label='Time range'>
+            <select className='input w-37.5' value={hours} onChange={(e) => setHours(Number(e.target.value))} aria-label='Time range'>
               <option value={1}>Last hour</option>
               <option value={6}>Last 6 hours</option>
               <option value={24}>Last 24 hours</option>

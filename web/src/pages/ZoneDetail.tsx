@@ -118,9 +118,9 @@ function RecordEditor({ zone, initial, onDone, onDelete }: { zone: Zone; initial
   }
 
   return (
-    <div className='flex flex-col gap-3.5 border-b border-line bg-[#fbfcfe] px-5 py-[18px]' onKeyDown={onKey}>
+    <div className='flex flex-col gap-3.5 border-b border-line bg-[#fbfcfe] px-5 py-4.5' onKeyDown={onKey}>
       <FormError>{error}</FormError>
-      <div className='grid items-start gap-3 max-md:grid-cols-2 md:[grid-template-columns:var(--cols)]' style={{ '--cols': columns } as React.CSSProperties}>
+      <div className='grid items-start gap-3 max-md:grid-cols-2 md:grid-cols-(--cols)' style={{ '--cols': columns } as React.CSSProperties}>
         <Field label='Type'>
           <select className='input' value={t} disabled={!isNew} onChange={(e) => setR({ ...emptyRecord(e.target.value), name: r.name, ttl: r.ttl, comment: r.comment })}>
             {TYPES.map((x) => (
@@ -151,7 +151,7 @@ function RecordEditor({ zone, initial, onDone, onDelete }: { zone: Zone; initial
           </>
         )}
         {t === 'UPSTREAM' ? (
-          <p className='pt-[22px] text-small leading-[1.45] text-muted max-md:col-span-2 max-md:pt-0'>
+          <p className='pt-5.5 text-small leading-[1.45] text-muted max-md:col-span-2 max-md:pt-0'>
             Queries for this name are always sent to your forwarders or upstream resolvers, even when a wildcard or another record in this zone would match. Use <code>*.name</code> for all names below it too.
           </p>
         ) : (
@@ -169,7 +169,7 @@ function RecordEditor({ zone, initial, onDone, onDelete }: { zone: Zone; initial
           <input className='input' value={r.comment} placeholder='Shown in the table, not served in DNS' onChange={(e) => set({ comment: e.target.value })} />
         </Field>
         {(t === 'A' || t === 'AAAA') && (
-          <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted pb-1.5'>
+          <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted pb-1.5'>
             <span className='text-small font-semibold text-muted'>Reverse lookup</span>
             <Toggle checked={!r.no_ptr} onChange={(v) => set({ no_ptr: !v })} label='Answer PTR automatically' />
           </div>
@@ -246,11 +246,11 @@ function Records({ zone, reload }: { zone: Zone; reload: () => void }) {
       >
         <div className='flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4'>
           <div className='flex flex-wrap items-center gap-2.5 flex-1'>
-            <div className='relative [&>svg]:absolute [&>svg]:top-[9px] [&>svg]:left-2.5 [&>svg]:size-4 [&>svg]:text-faint [&_.input]:pl-8 max-w-[420px] flex-[1_1_260px]'>
+            <div className='relative [&>svg]:absolute [&>svg]:top-2.25 [&>svg]:left-2.5 [&>svg]:size-4 [&>svg]:text-faint [&_.input]:pl-8 max-w-105 flex-[1_1_260px]'>
               <Search />
               <input className='input' placeholder='Search by name, content or comment' aria-label='Search records' value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
-            <select className='input w-[130px]' value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label='Filter by type'>
+            <select className='input w-32.5' value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label='Filter by type'>
               <option value=''>All types</option>
               {usedTypes.map((t) => (
                 <option key={t}>{t}</option>
@@ -299,17 +299,17 @@ function Records({ zone, reload }: { zone: Zone; reload: () => void }) {
               <thead>
                 <tr>
                   {admin && (
-                    <th className='w-[34px]'>
+                    <th className='w-8.5'>
                       <input type='checkbox' aria-label='Select all' checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(records.map((r) => r.id)))} />
                     </th>
                   )}
-                  <th className='w-[90px]'>Type</th>
+                  <th className='w-22.5'>Type</th>
                   <th>Name</th>
                   <th>Content</th>
-                  <th className='w-[90px]'>Priority</th>
-                  <th className='w-[120px]'>Reverse</th>
-                  <th className='w-[80px]'>TTL</th>
-                  <th className='w-[80px]'>
+                  <th className='w-22.5'>Priority</th>
+                  <th className='w-30'>Reverse</th>
+                  <th className='w-20'>TTL</th>
+                  <th className='w-20'>
                     <span className='sr-only'>Actions</span>
                   </th>
                 </tr>
@@ -319,7 +319,7 @@ function Records({ zone, reload }: { zone: Zone; reload: () => void }) {
                   <Fragment key={r.id}>
                     <tr className={`hover:bg-[#fafbfc] ${editing === r.id ? 'bg-[#fbfcfe]' : ''}`}>
                       {admin && (
-                        <td className='w-[34px]'>
+                        <td className='w-8.5'>
                           <input
                             type='checkbox'
                             aria-label={`Select ${r.name}`}
@@ -336,12 +336,12 @@ function Records({ zone, reload }: { zone: Zone; reload: () => void }) {
                       <td>
                         <span className='badge type'>{r.type}</span>
                       </td>
-                      <td className='min-w-[160px]'>
+                      <td className='min-w-40'>
                         <b>{r.name === '@' ? zone.name : r.name}</b>
                         {r.name !== '@' && <span className='text-faint'>.{zone.name}</span>}
                         {r.comment && <div className='text-small text-muted'>{r.comment}</div>}
                       </td>
-                      <td className='max-w-[460px] min-w-[160px] font-mono text-small break-all'>{displayContent(r)}</td>
+                      <td className='max-w-115 min-w-40 font-mono text-small break-all'>{displayContent(r)}</td>
                       <td className='text-faint'>{r.type === 'MX' || r.type === 'SRV' ? r.priority : '-'}</td>
                       <td>{r.type === 'A' || r.type === 'AAAA' ? r.no_ptr ? <span className='badge'>Off</span> : <span className='badge accent'>Auto PTR</span> : <span className='text-faint'>-</span>}</td>
                       <td className='text-faint'>{r.type === 'UPSTREAM' ? '-' : ttlLabel(r.ttl)}</td>
@@ -562,10 +562,10 @@ function ImportFromServer({ zone, reload }: { zone: Zone; reload: () => void }) 
       <form className='p-5 flex flex-col gap-2.5' onSubmit={read}>
         <div className='flex flex-wrap items-end gap-2.5'>
           <Field label='DNS server' hint='Host name or IP address, optionally with :port'>
-            <input className='input w-[300px]' placeholder='ns1.provider.net or 192.0.2.53' value={server} onChange={(e) => setServer(e.target.value)} required />
+            <input className='input w-75' placeholder='ns1.provider.net or 192.0.2.53' value={server} onChange={(e) => setServer(e.target.value)} required />
           </Field>
           <Field label='Method'>
-            <select className='input w-[280px]' value={method} onChange={(e) => setMethod(e.target.value)}>
+            <select className='input w-70' value={method} onChange={(e) => setMethod(e.target.value)}>
               <option value='auto'>Zone transfer, else scan common names</option>
               <option value='axfr'>Zone transfer (AXFR) only</option>
               <option value='scan'>Scan common names only</option>
@@ -599,7 +599,7 @@ function ImportFromServer({ zone, reload }: { zone: Zone; reload: () => void }) 
                 <table className='tbl'>
                   <thead>
                     <tr>
-                      <th className='w-[34px]'>
+                      <th className='w-8.5'>
                         <input
                           type='checkbox'
                           aria-label='Select all'
@@ -607,17 +607,17 @@ function ImportFromServer({ zone, reload }: { zone: Zone; reload: () => void }) 
                           onChange={(e) => setPicked(e.target.checked ? new Set(result.records.map((_, i) => i)) : new Set())}
                         />
                       </th>
-                      <th className='w-[90px]'>Type</th>
+                      <th className='w-22.5'>Type</th>
                       <th>Name</th>
                       <th>Content</th>
-                      <th className='w-[90px]'>Priority</th>
-                      <th className='w-[80px]'>TTL</th>
+                      <th className='w-22.5'>Priority</th>
+                      <th className='w-20'>TTL</th>
                     </tr>
                   </thead>
                   <tbody>
                     {result.records.map((r, i) => (
                       <tr key={i} className='hover:bg-[#fafbfc] cursor-pointer' onClick={() => toggle(i)}>
-                        <td className='w-[34px]'>
+                        <td className='w-8.5'>
                           <input type='checkbox' checked={picked.has(i)} onChange={() => toggle(i)} onClick={(e) => e.stopPropagation()} aria-label={`Import ${r.name} ${r.type}`} />
                         </td>
                         <td>
@@ -628,7 +628,7 @@ function ImportFromServer({ zone, reload }: { zone: Zone; reload: () => void }) 
                           {r.name !== '@' && <span className='text-faint'>.{zone.name}</span>}
                           {r.exists && <span className='badge ml-2'>Already in zone</span>}
                         </td>
-                        <td className='max-w-[460px] min-w-[160px] font-mono text-small break-all'>{displayContent(r)}</td>
+                        <td className='max-w-115 min-w-40 font-mono text-small break-all'>{displayContent(r)}</td>
                         <td className='text-faint'>{r.type === 'MX' || r.type === 'SRV' ? r.priority : '-'}</td>
                         <td className='text-faint'>{ttlLabel(r.ttl)}</td>
                       </tr>
@@ -724,7 +724,7 @@ export default function ZoneDetail() {
   const { data: zone, error, reload } = useLoad(() => api.get<Zone>(`/api/zones/${id}`), [id]);
   if (!zone)
     return error ? (
-      <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+      <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
         <LoadState error={error} retry={reload} what='the zone' />
         <Link to='/zones' className='text-center'>
           Back to all zones
@@ -739,7 +739,7 @@ export default function ZoneDetail() {
     </NavLink>
   );
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <div>
         <Link to='/zones' className='text-small flex flex-wrap items-center gap-1 mb-2.5'>
           <ArrowLeft size={14} /> All zones

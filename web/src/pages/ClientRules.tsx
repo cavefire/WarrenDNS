@@ -9,7 +9,7 @@ export default function ClientRules() {
   const pausedNow = (c: ClientRule) => c.paused_until && new Date(c.paused_until) > new Date();
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead title='Client rules' sub='Change blocking for a network or a single device. The most specific matching rule wins; clients without a rule are blocked with all lists.' />
       <CrudCard<ClientRule>
         path='/api/client-rules'
@@ -55,7 +55,7 @@ export default function ClientRules() {
             <Toggle checked={c.blocking_enabled} onChange={(v) => set({ blocking_enabled: v })} label='Block ads and trackers for these clients' />
             {c.blocking_enabled && (
               <>
-                <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+                <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
                   <span className='text-small font-semibold text-muted'>Lists that apply</span>
                   <Toggle checked={c.blocklists.length === 0} onChange={(v) => set({ blocklists: v ? [] : enabledLists.map((l) => l.id) })} label='All enabled lists' />
                   {c.blocklists.length > 0 &&

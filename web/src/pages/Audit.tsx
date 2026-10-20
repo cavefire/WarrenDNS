@@ -19,11 +19,11 @@ export default function Audit() {
   const [open, setOpen] = useState<number | null>(null);
   const { data, error, reload } = useLoad(() => api.get<AuditEntry[]>(`/api/audit?limit=500&object=${encodeURIComponent(q)}`), [q]);
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead title='Audit log' sub='Every configuration change with user, time, object and the values before and after. Click an entry for details.' />
       <div className='rounded-lg border border-line bg-surface shadow-card'>
         <div className='flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-4'>
-          <div className='relative w-[320px] max-w-full [&_.input]:pl-8 [&>svg]:absolute [&>svg]:top-[9px] [&>svg]:left-2.5 [&>svg]:size-4 [&>svg]:text-faint'>
+          <div className='relative w-[320px] max-w-full [&_.input]:pl-8 [&>svg]:absolute [&>svg]:top-2.25 [&>svg]:left-2.5 [&>svg]:size-4 [&>svg]:text-faint'>
             <Search />
             <input className='input' placeholder='Filter by object type or name' aria-label='Filter by object type or name' value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
@@ -37,7 +37,7 @@ export default function Audit() {
             <table className='tbl'>
               <thead>
                 <tr>
-                  <th className='w-[180px]'>Time</th>
+                  <th className='w-45'>Time</th>
                   <th>User</th>
                   <th>Action</th>
                   <th>Object</th>
@@ -74,8 +74,8 @@ export default function Audit() {
                                     <td>
                                       <b>{k}</b>
                                     </td>
-                                    <td className='font-mono text-small break-all max-w-[460px] text-danger'>{b}</td>
-                                    <td className='font-mono text-small break-all max-w-[460px] text-ok'>{a}</td>
+                                    <td className='font-mono text-small break-all max-w-115 text-danger'>{b}</td>
+                                    <td className='font-mono text-small break-all max-w-115 text-ok'>{a}</td>
                                   </tr>
                                 ))}
                               </tbody>

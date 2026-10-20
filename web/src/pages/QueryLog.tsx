@@ -36,7 +36,7 @@ export default function QueryLog() {
   const nodes = [...new Set(data?.entries.map((e) => e.node))];
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead
         title='Query log'
         sub='Recent queries from all nodes, newest first. Click a row to see why it was answered the way it was.'
@@ -63,18 +63,18 @@ export default function QueryLog() {
       <div className='rounded-lg border border-line bg-surface shadow-card'>
         <div className='flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-4'>
           <div className='flex flex-wrap items-center gap-2.5 flex-1'>
-            <div className='relative [&>svg]:absolute [&>svg]:top-[9px] [&>svg]:left-2.5 [&>svg]:size-4 [&>svg]:text-faint [&_.input]:pl-8 flex-[1_1_240px]'>
+            <div className='relative [&>svg]:absolute [&>svg]:top-2.25 [&>svg]:left-2.5 [&>svg]:size-4 [&>svg]:text-faint [&_.input]:pl-8 flex-[1_1_240px]'>
               <Search />
               <input className='input' placeholder='Domain, client or answer' aria-label='Search' value={filter.q} onChange={(e) => set('q', e.target.value)} />
             </div>
-            <input className='input w-[150px]' placeholder='Client IP' aria-label='Client IP' value={filter.client} onChange={(e) => set('client', e.target.value)} />
-            <select className='input w-[110px]' value={filter.type} onChange={(e) => set('type', e.target.value)} aria-label='Record type'>
+            <input className='input w-37.5' placeholder='Client IP' aria-label='Client IP' value={filter.client} onChange={(e) => set('client', e.target.value)} />
+            <select className='input w-27.5' value={filter.type} onChange={(e) => set('type', e.target.value)} aria-label='Record type'>
               <option value=''>All types</option>
               {['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'PTR', 'HTTPS', 'SOA', 'NS'].map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>
-            <select className='input w-[140px]' value={filter.status} onChange={(e) => set('status', e.target.value)} aria-label='Result'>
+            <select className='input w-35' value={filter.status} onChange={(e) => set('status', e.target.value)} aria-label='Result'>
               <option value=''>All results</option>
               {Object.keys(STATUS_BADGE).map((s) => (
                 <option key={s} value={s}>
@@ -82,7 +82,7 @@ export default function QueryLog() {
                 </option>
               ))}
             </select>
-            <select className='input w-[140px]' value={filter.node} onChange={(e) => set('node', e.target.value)} aria-label='Node'>
+            <select className='input w-35' value={filter.node} onChange={(e) => set('node', e.target.value)} aria-label='Node'>
               <option value=''>All nodes</option>
               {[...new Set([...nodes, filter.node].filter(Boolean))].map((n) => (
                 <option key={n}>{n}</option>
@@ -99,14 +99,14 @@ export default function QueryLog() {
             <table className='tbl'>
               <thead>
                 <tr>
-                  <th className='w-[90px]'>Time</th>
+                  <th className='w-22.5'>Time</th>
                   <th>Domain</th>
-                  <th className='w-[70px]'>Type</th>
-                  <th className='w-[120px]'>Client</th>
-                  <th className='w-[105px]'>Result</th>
+                  <th className='w-17.5'>Type</th>
+                  <th className='w-30'>Client</th>
+                  <th className='w-26.25'>Result</th>
                   <th>Answer</th>
-                  <th className='w-[90px]'>Node</th>
-                  <th className='text-right tabular-nums w-[80px]'>Duration</th>
+                  <th className='w-22.5'>Node</th>
+                  <th className='text-right tabular-nums w-20'>Duration</th>
                 </tr>
               </thead>
               <tbody>
@@ -114,7 +114,7 @@ export default function QueryLog() {
                   <Fragment key={i}>
                     <tr className='hover:bg-[#fafbfc] cursor-pointer' onClick={() => setExpanded(expanded === i ? null : i)}>
                       <td className='text-faint text-small'>{new Date(e.time).toLocaleTimeString()}</td>
-                      <td className='truncate max-w-[300px]' title={e.name}>
+                      <td className='truncate max-w-75' title={e.name}>
                         {e.name}
                       </td>
                       <td>
@@ -124,7 +124,7 @@ export default function QueryLog() {
                       <td>
                         <span className={`badge ${STATUS_BADGE[e.status] ?? ''}`}>{sentence(e.status)}</span>
                       </td>
-                      <td className='font-mono text-small truncate max-w-[280px]' title={e.answer}>
+                      <td className='font-mono text-small truncate max-w-70' title={e.answer}>
                         {e.answer || <span className='text-faint'>{e.rcode}</span>}
                       </td>
                       <td className='text-small text-muted'>{e.node}</td>
