@@ -595,3 +595,19 @@ export function timeAgo(iso: string | null | undefined): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 }
+
+export function nodeOutdated(n: NodeInfo, target: string): boolean {
+  return !!n.software_version && compareVersions(target, n.software_version) > 0;
+}
+
+export function nodeUpdatable(n: NodeInfo): boolean {
+  return !!n.update && !n.update.blocked && n.update.state.phase !== 'running';
+}
+
+export const DOCS_URL = 'https://docs.warrendns.net/docs';
+
+export function updateDocsUrl(n: NodeInfo): string {
+  const section: Partial<Record<UpdateMethod, string>> = { apt: 'packages', dnf: 'packages', binary: 'standalone-binary', docker: 'docker' };
+  const s = n.update && section[n.update.method];
+  return `${DOCS_URL}/updates${s ? `#${s}` : ''}`;
+}

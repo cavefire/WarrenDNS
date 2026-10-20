@@ -24,7 +24,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, setUnauthorizedHandler, type Caller, type SetupInfo, type UpdateInfo } from './api';
+import { api, nodeOutdated, setUnauthorizedHandler, type Caller, type NodesResponse, type SetupInfo, type UpdateInfo } from './api';
 import { Loading, SessionContext, useLoad } from './components/ui';
 import Login from './pages/Login';
 import TlsPage from './pages/Tls';
@@ -66,7 +66,7 @@ function NavItem({ to, icon, children, end }: { to: string; icon: ReactNode; chi
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium hover:no-underline [&>svg]:size-[17px] [&>svg]:flex-none ${isActive ? 'bg-primary-soft text-primary' : 'text-fg hover:bg-surface-2 [&>svg]:text-muted'}`
+        `flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium hover:no-underline [&>svg]:size-4.25 [&>svg]:flex-none ${isActive ? 'bg-primary-soft text-primary' : 'text-fg hover:bg-surface-2 [&>svg]:text-muted'}`
       }
     >
       {icon}
@@ -147,11 +147,34 @@ function Breadcrumb() {
   );
 }
 
+function UpdateAlert() {
+  const { data } = useLoad(() => api.get<NodesResponse>('/api/nodes'), [], 60000);
+  if (!data) return null;
+  const outdated = data.nodes.filter((n) => nodeOutdated(n, data.target_version));
+  if (!outdated.length) return null;
+  const running = outdated.filter((n) => n.update?.state.phase === 'running').length;
+  const names = outdated.length <= 2 ? outdated.map((n) => n.name).join(' and ') : `${outdated.length} nodes`;
+  return (
+    <div role='status' className='mx-1 mt-6 rounded-lg border border-[#f2dcac] bg-warn-soft p-3 text-[13px] leading-[1.45] text-[#5e3a00]'>
+      <div className='flex items-center gap-2 font-semibold text-warn'>
+        <ArrowUpCircle size={16} className='flex-none' />
+        Update available
+      </div>
+      <p className='mt-1'>
+        WarrenDNS <b>v{data.target_version}</b> is available for {names}.{running > 0 && ` ${running} updating now.`}
+      </p>
+      <Link to='/nodes' className='btn btn-sm mt-2.5 w-full justify-center hover:no-underline'>
+        Review nodes
+      </Link>
+    </div>
+  );
+}
+
 function Sidebar({ open }: { open: boolean }) {
   return (
     <nav
       id='main-nav'
-      className={`overflow-y-auto border-r border-line bg-surface px-2.5 pt-3 pb-6 max-md:fixed max-md:top-14 max-md:bottom-0 max-md:left-0 max-md:z-30 max-md:w-[264px] max-md:shadow-[0_12px_40px_rgba(0,0,0,.25)] md:sticky md:top-14 md:h-[calc(100vh-56px)] ${open ? '' : 'max-md:hidden'}`}
+      className={`flex flex-col overflow-y-auto border-r border-line bg-surface px-2.5 pt-3 pb-6 max-md:fixed max-md:top-14 max-md:bottom-0 max-md:left-0 max-md:z-30 max-md:w-66 max-md:shadow-[0_12px_40px_rgba(0,0,0,.25)] md:sticky md:top-14 md:h-[calc(100vh-56px)] ${open ? '' : 'max-md:hidden'}`}
       aria-label='Main'
     >
       {NAV.map((group) => (
@@ -164,6 +187,9 @@ function Sidebar({ open }: { open: boolean }) {
           ))}
         </Fragment>
       ))}
+      <div className='mt-auto'>
+        <UpdateAlert />
+      </div>
     </nav>
   );
 }
@@ -178,7 +204,7 @@ function UpdateBadge() {
   }, [data]);
   if (!data?.available) return null;
   return (
-    <Link to='/nodes#updates' className='badge warn hover:no-underline' title='See the Nodes page'>
+    <Link to='/nodes' className='badge warn hover:no-underline' title='See the Nodes page'>
       <ArrowUpCircle />
       <span className='max-sm:sr-only'>WarrenDNS {data.check.latest?.version} is available</span>
     </Link>
@@ -213,7 +239,7 @@ function Topbar({ me, logout, menuOpen, setMenuOpen }: { me: Caller; logout: () 
             Admin
           </span>
         )}
-        <span className='grid size-[30px] place-items-center rounded-full bg-primary-soft text-[13px] font-semibold text-primary uppercase' title={me.name}>
+        <span className='grid size-7.5 place-items-center rounded-full bg-primary-soft text-[13px] font-semibold text-primary uppercase' title={me.name}>
           {me.name.replace(/^token:/, '').slice(0, 2)}
         </span>
         <span className='text-small max-sm:hidden'>{me.name}</span>
@@ -331,7 +357,7 @@ function Console() {
             <Route
               path='*'
               element={
-                <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+                <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
                   <h1>Not found</h1>
                   <span className='text-muted'>
                     <Ban size={14} /> This page does not exist.

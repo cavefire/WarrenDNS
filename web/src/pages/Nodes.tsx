@@ -1,29 +1,14 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowUpCircle, Copy, RefreshCw, Server, Trash2 } from 'lucide-react';
-import { api, compareVersions, fmtNumber, revokeAtCaMessage, timeAgo, UPDATE_METHODS, type JoinRequest, type Listeners, type ListenersInfo, type NodeWeb, type NodeInfo, type NodesResponse, type RevokeAtCa, type ServingStatus, type SystemInfo, type UpdateInfo } from '../api';
-import { Card, Confirm, Empty, LoadState, Notice, PageHead, Toggle, errMsg, sentence, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AlertCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Copy, ExternalLink, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { api, nodeOutdated, nodeUpdatable, revokeAtCaMessage, timeAgo, UPDATE_METHODS, updateDocsUrl, type JoinRequest, type Listeners, type ListenersInfo, type NodeWeb, type NodeInfo, type NodesResponse, type RevokeAtCa, type ServingStatus, type UpdateInfo } from '../api';
+import { Card, Confirm, Empty, LoadState, Modal, Notice, PageHead, Toggle, errMsg, sentence, useIsAdmin, useLoad, useToast } from '../components/ui';
 
 function fmtUptime(secs: number): string {
   const d = Math.floor(secs / 86400);
   const h = Math.floor((secs % 86400) / 3600);
   if (d > 0) return `${d}d ${h}h`;
   return `${h}h ${Math.floor((secs % 3600) / 60)}m`;
-}
-
-function SystemLine({ s }: { s: SystemInfo }) {
-  const parts = [
-    [s.os_name, s.os_version].filter(Boolean).join(' '),
-    s.arch,
-    s.cpus > 0 && `${s.cpus} CPU${s.cpus === 1 ? '' : 's'}`,
-    s.memory_bytes > 0 && `${(s.memory_bytes / 1024 ** 3).toFixed(1)} GB`,
-    s.uptime_secs > 0 && `host up ${fmtUptime(s.uptime_secs)}`,
-  ].filter(Boolean);
-  return (
-    <div className='text-small text-muted' title={[s.kernel, s.install && `installed as ${s.install}`].filter(Boolean).join(', ')}>
-      {parts.join(' · ')}
-    </div>
-  );
 }
 
 function Health({ n }: { n: NodeInfo }) {
@@ -56,101 +41,213 @@ function Health({ n }: { n: NodeInfo }) {
   );
 }
 
-function NodeUpdate({ n, target, admin, onUpdate }: { n: NodeInfo; target: string; admin: boolean; onUpdate: () => void }) {
+function VersionBadge({ n, target }: { n: NodeInfo; target: string }) {
   const u = n.update;
-  const outdated = !!n.software_version && compareVersions(target, n.software_version) > 0;
   if (u?.state.phase === 'running')
     return (
-      <div className='mt-1 inline-flex items-center gap-1.5 text-small text-warn'>
-        <RefreshCw size={13} className='animate-spin' /> Updating to v{u.state.version}, restarts when done
-      </div>
+      <span className='badge info' title='The node restarts when done'>
+        <RefreshCw className='animate-spin' /> Updating
+      </span>
+    );
+  if (u?.state.phase === 'failed')
+    return (
+      <span className='badge danger' title={`Update to v${u.state.version} failed: ${u.state.error}`}>
+        <AlertCircle /> Update failed
+      </span>
+    );
+  if (nodeOutdated(n, target))
+    return (
+      <span className='badge warn' title={`v${target} is available`}>
+        <ArrowUpCircle /> v{target}
+      </span>
     );
   return (
+    <span className='badge ok' title='Up to date'>
+      <CheckCircle2 /> Latest
+    </span>
+  );
+}
+
+function manualUpdateReason(n: NodeInfo): string | null {
+  if (!n.update) return "This version can't update itself, update it by hand.";
+  if (n.update.blocked) return `${sentence(UPDATE_METHODS[n.update.method])}: ${n.update.blocked}`;
+  return null;
+}
+
+function updateDisabledReason(n: NodeInfo): string | null {
+  if (n.update?.state.phase === 'running') return `Already updating to v${n.update.state.version}`;
+  return manualUpdateReason(n);
+}
+
+function UpdateButton({ n, target, onUpdate, icon }: { n: NodeInfo; target: string; onUpdate: () => void; icon?: boolean }) {
+  const why = updateDisabledReason(n);
+  return (
+    <span className={`inline-flex ${why ? 'cursor-not-allowed' : ''}`} title={why ?? (icon ? `Update to v${target}` : undefined)}>
+      <button
+        className={`btn disabled:pointer-events-none ${icon ? 'btn-ghost btn-sm btn-icon' : 'btn-primary'}`}
+        aria-label={icon ? `Update ${n.name} to v${target}${why ? `, ${why}` : ''}` : undefined}
+        disabled={!!why}
+        onClick={onUpdate}
+      >
+        <ArrowUpCircle />
+        {!icon && ` Update to v${target}`}
+      </button>
+    </span>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
     <>
-      {u?.state.phase === 'failed' && (
-        <div className='mt-1 max-w-[420px] text-small text-danger'>
-          Update to v{u.state.version} failed: {u.state.error}
-        </div>
-      )}
-      {outdated &&
-        (!u ? (
-          <div className='mt-1 text-small text-muted'>v{target} is available. This version can't update itself, update it by hand.</div>
-        ) : u.blocked ? (
-          <div className='mt-1 max-w-[420px] text-small text-muted' title={UPDATE_METHODS[u.method]}>
-            v{target} is available. {UPDATE_METHODS[u.method]}: {u.blocked}
-          </div>
-        ) : admin ? (
-          <button className='btn btn-sm btn-primary mt-1.5' onClick={onUpdate} title={`Installed as ${UPDATE_METHODS[u.method]}`}>
-            <ArrowUpCircle /> Update to v{target}
-          </button>
-        ) : (
-          <div className='mt-1 text-small text-muted'>v{target} is available.</div>
-        ))}
+      <dt className='text-small text-muted'>{label}</dt>
+      <dd className='m-0 min-w-0 text-[13px] wrap-break-word'>{children}</dd>
     </>
   );
 }
 
-function UpdatesCard({ admin }: { admin: boolean }) {
-  const { data, error, reload } = useLoad(() => api.get<UpdateInfo>('/api/update'), [], 30000);
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  if (!data)
-    return error ? (
-      <Card id='updates' title='Updates'>
-        <LoadState error={error} retry={reload} what='the update status' />
-      </Card>
-    ) : null;
-  const { check } = data;
-  const checkNow = async () => {
-    setBusy(true);
-    try {
-      const r = await api.post<UpdateInfo>('/api/update/check');
-      toast(r.check.error ? r.check.error : r.available ? `WarrenDNS ${r.check.latest?.version} is available` : 'WarrenDNS is up to date', !!r.check.error);
-      reload();
-    } catch (e) {
-      toast(errMsg(e), true);
-    } finally {
-      setBusy(false);
-    }
-  };
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card
-      id='updates'
-      title='Updates'
-      actions={
-        admin &&
-        check.enabled && (
-          <button className='btn' onClick={checkNow} disabled={busy}>
-            <RefreshCw className={busy ? 'animate-spin' : ''} /> Check now
-          </button>
+    <section>
+      <h3 className='mb-2'>{title}</h3>
+      <dl className='m-0 grid grid-cols-[150px_1fr] items-baseline gap-x-4 gap-y-1.5'>{children}</dl>
+    </section>
+  );
+}
+
+function NodeDetails({ n, data, admin, onClose, onUpdate, onRemove }: { n: NodeInfo; data: NodesResponse; admin: boolean; onClose: () => void; onUpdate: () => void; onRemove: () => void }) {
+  const u = n.update;
+  const target = data.target_version;
+  const outdated = nodeOutdated(n, target);
+  const s = n.system;
+  const rules = n.blocklists.reduce((sum, b) => sum + b.rules, 0);
+  return (
+    <Modal
+      wide
+      title={
+        <span className='inline-flex items-center gap-2.5'>
+          {n.name} {n.role === 'controller' && <span className='badge accent'>Controller</span>}
+        </span>
+      }
+      onClose={onClose}
+      footer={
+        admin && (
+          <>
+            {n.role !== 'controller' && (
+              <button className='btn btn-danger mr-auto' onClick={onRemove}>
+                <Trash2 /> Remove from cluster
+              </button>
+            )}
+            {outdated && manualUpdateReason(n) && (
+              <a className='btn hover:no-underline' href={updateDocsUrl(n)} target='_blank' rel='noreferrer'>
+                <ExternalLink /> Update instructions
+              </a>
+            )}
+            {outdated && <UpdateButton n={n} target={target} onUpdate={onUpdate} />}
+          </>
         )
       }
-      sub={
-        <>
-          <p>
-            {!check.enabled ? (
-              <>
-                Looking for new releases is turned off (<span className='font-mono'>WARREN_UPDATE_CHECK=off</span>). Nodes can still be updated to the controller's version.
-              </>
-            ) : check.latest ? (
-              <>
-                Newest release:{' '}
-                <a href={check.latest.url} target='_blank' rel='noreferrer'>
-                  <b>v{check.latest.version}</b>
-                </a>
-                . Last looked {timeAgo(check.checked_at)}.
-              </>
-            ) : check.checked_at ? (
-              <>No release found yet. Last looked {timeAgo(check.checked_at)}.</>
-            ) : (
-              <>The controller looks for new releases on GitHub every 6 hours.</>
-            )}{' '}
-            Packages update through apt or dnf, standalone binaries replace themselves, and servers in Docker only show that an update is available.
-          </p>
-          {check.error && <p className='mt-1 text-small text-danger'>{check.error}</p>}
-        </>
-      }
-    />
+    >
+      <Section title='Status'>
+        <Field label='Health'>
+          <Health n={n} />
+        </Field>
+        {n.sync_error && (
+          <Field label='Sync error'>
+            <span className='text-danger'>{n.sync_error}</span>
+          </Field>
+        )}
+        <Field label='Address'>
+          <span className='font-mono'>{n.address || '-'}</span>
+        </Field>
+        <Field label='Last contact'>{n.last_seen ? `${timeAgo(n.last_seen)} (${new Date(n.last_seen).toLocaleString()})` : 'Never'}</Field>
+        {n.started_at && <Field label='Running since'>{new Date(n.started_at).toLocaleString()}</Field>}
+        <Field label='Certificate'>
+          {n.fingerprint ? (
+            <span className='font-mono text-xs break-all' title='SHA-256 fingerprint'>
+              {n.fingerprint}
+            </span>
+          ) : (
+            '-'
+          )}
+          {n.code && <div className='text-small text-muted'>Code {n.code}</div>}
+        </Field>
+      </Section>
+
+      <Section title='Software'>
+        <Field label='Version'>
+          <span className='inline-flex items-center gap-2'>
+            <span className='font-mono'>{n.software_version ? `v${n.software_version}` : '-'}</span>
+            {n.software_version && <VersionBadge n={n} target={target} />}
+          </span>
+        </Field>
+        {u && <Field label='Installed as'>{sentence(UPDATE_METHODS[u.method])}</Field>}
+        {u?.state.phase === 'running' && <Field label='Update'>Updating to v{u.state.version}, restarts when done</Field>}
+        {u?.state.phase === 'failed' && (
+          <Field label='Last update'>
+            <span className='text-danger'>
+              Update to v{u.state.version} failed: {u.state.error}
+            </span>
+          </Field>
+        )}
+        {outdated && manualUpdateReason(n) && (
+          <Field label='Update'>
+            {manualUpdateReason(n)}{' '}
+            <a href={updateDocsUrl(n)} target='_blank' rel='noreferrer' className='inline-flex items-center gap-1 whitespace-nowrap'>
+              How to update <ExternalLink size={12} />
+            </a>
+          </Field>
+        )}
+      </Section>
+
+      {s && (
+        <Section title='System'>
+          <Field label='Operating system'>{[s.os_name, s.os_version].filter(Boolean).join(' ') || '-'}</Field>
+          {s.kernel && <Field label='Kernel'>{s.kernel}</Field>}
+          <Field label='Hardware'>
+            {[s.arch, s.cpus > 0 && `${s.cpus} CPU${s.cpus === 1 ? '' : 's'}`, s.memory_bytes > 0 && `${(s.memory_bytes / 1024 ** 3).toFixed(1)} GB memory`].filter(Boolean).join(' · ')}
+          </Field>
+          {s.uptime_secs > 0 && <Field label='Host uptime'>{fmtUptime(s.uptime_secs)}</Field>}
+        </Section>
+      )}
+
+      <Section title='DNS'>
+        <Field label='Configuration'>
+          {n.last_seen ? `v${n.config_version}` : '-'}
+          {n.last_seen && <span className='text-muted'>{n.config_version === data.config_version ? ', in sync' : `, controller is at v${data.config_version}`}</span>}
+        </Field>
+        <Field label='Queries/s'>{n.qps}</Field>
+        <Field label='Total queries'>{n.total_queries.toLocaleString()}</Field>
+        <Field label='Cache entries'>{n.cache_entries.toLocaleString()}</Field>
+        <Field label='List rules'>
+          {rules.toLocaleString()}
+          {n.blocklists.length > 0 && (
+            <ul className='mt-1 grid gap-0.5 pl-0 text-small text-muted'>
+              {n.blocklists.map((b) => (
+                <li key={b.id || b.name} className='list-none'>
+                  {b.name}: {b.rules.toLocaleString()}
+                  {b.error && <span className='text-danger'> ({b.error})</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Field>
+        {n.upstreams.length > 0 && (
+          <Field label='Upstreams'>
+            <ul className='grid gap-0.5 pl-0'>
+              {n.upstreams.map((up) => (
+                <li key={up.name} className='flex list-none items-center gap-1.5'>
+                  <span className={`dot ${up.up ? 'ok' : 'danger'}`} />
+                  <span className='font-mono text-small'>{up.name}</span>
+                  <span className='text-small text-muted'>
+                    {up.up ? `${up.latency_ms} ms` : 'unreachable'} · {up.errors} errors
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Field>
+        )}
+      </Section>
+    </Modal>
   );
 }
 
@@ -214,7 +311,7 @@ function ProtocolsCard({ admin }: { admin: boolean }) {
         {controller ? (
           <span className='text-small text-faint'>Web interface</span>
         ) : (
-          <select className='input w-[200px]' disabled={!admin} aria-label={`Web port, ${who}`} value={l.web} onChange={(e) => set({ web: e.target.value as NodeWeb })}>
+          <select className='input w-50' disabled={!admin} aria-label={`Web port, ${who}`} value={l.web} onChange={(e) => set({ web: e.target.value as NodeWeb })}>
             <option value='redirect'>Redirect to controller</option>
             <option value='warn'>Notice, then redirect</option>
             <option value='off'>Off (port closed)</option>
@@ -273,7 +370,7 @@ function ProtocolsCard({ admin }: { admin: boolean }) {
           </thead>
           <tbody>
             <tr>
-              <td className='min-w-[200px]'>
+              <td className='min-w-50'>
                 <b>Default</b>
                 <div className='text-small text-muted'>For hosts without their own setting and new nodes</div>
               </td>
@@ -287,7 +384,7 @@ function ProtocolsCard({ admin }: { admin: boolean }) {
               const own = !!d.hosts[h.name];
               return (
                 <tr key={h.name}>
-                  <td className='min-w-[200px]'>
+                  <td className='min-w-50'>
                     <b>{h.name}</b> <span className='text-faint'>{h.role}</span>
                     {!own && <span className='ml-2 badge'>Default</span>}
                   </td>
@@ -327,7 +424,35 @@ export default function Nodes() {
   const toast = useToast();
   const [remove, setRemove] = useState<string | null>(null);
   const [update, setUpdate] = useState<NodeInfo | null>(null);
+  const [updateAll, setUpdateAll] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const details = params.get('node');
+  const setDetails = (name: string | null) => setParams(name ? { node: name } : {}, { replace: true });
   if (!data) return <LoadState error={error} retry={reload} what='the nodes' />;
+  const updatable = data.nodes.filter((n) => nodeOutdated(n, data.target_version) && nodeUpdatable(n)).sort((a, b) => Number(a.role === 'controller') - Number(b.role === 'controller'));
+  const manual = data.nodes.filter((n) => nodeOutdated(n, data.target_version) && !nodeUpdatable(n) && n.update?.state.phase !== 'running');
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      const r = await api.post<UpdateInfo>('/api/update/check');
+      if (r.check.error) toast(r.check.error, true);
+      else {
+        const fresh = await api.get<NodesResponse>('/api/nodes');
+        const behind = fresh.nodes.filter((n) => nodeOutdated(n, fresh.target_version)).length;
+        const nodes = `${behind} ${behind === 1 ? 'node' : 'nodes'}`;
+        if (!behind) toast('All nodes are up to date');
+        else if (r.available) toast(`Found WarrenDNS v${fresh.target_version}, ${nodes} can update`);
+        else toast(`WarrenDNS v${fresh.target_version} is available for ${nodes}`);
+      }
+      reload();
+    } catch (e) {
+      toast(errMsg(e), true);
+    } finally {
+      setChecking(false);
+    }
+  };
+  const detailNode = details ? data.nodes.find((n) => n.name === details) : undefined;
   const copy = (s: string) => navigator.clipboard.writeText(s).then(() => toast('Copied'));
   const decide = async (id: string, approve: boolean) => {
     try {
@@ -342,7 +467,7 @@ export default function Nodes() {
   };
 
   return (
-    <div className='mx-auto flex w-full max-w-[1240px] flex-col gap-5'>
+    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
       <PageHead title='Nodes' sub='Every node answers DNS on its own and keeps working from its last configuration when the controller is unreachable. Only the controller runs this interface.' />
 
       {data.pending.length > 0 && (
@@ -398,26 +523,50 @@ export default function Nodes() {
         title='Cluster members'
         sub={
           <>
-            Configuration version <b>{data.config_version}</b>. A node is in sync when it runs the same version. Each server is identified by its own certificate; the code is the start of its fingerprint.
+            Configuration version <b>{data.config_version}</b>. A node is in sync when it runs the same version. Select a node for its details.
           </>
+        }
+        actions={
+          admin && (
+            <>
+              <button className='btn btn-icon' aria-label='Check for updates' title='Check GitHub for a new release' onClick={checkNow} disabled={checking}>
+                <RefreshCw className={checking ? 'animate-spin' : ''} />
+              </button>
+              {(updatable.length > 0 || manual.length > 0) && (
+                <span
+                  className={`inline-flex ${updatable.length ? '' : 'cursor-not-allowed'}`}
+                  title={manual.length ? `${manual.map((n) => n.name).join(', ')} ${manual.length === 1 ? 'needs' : 'need'} updating by hand` : undefined}
+                >
+                  <button className='btn btn-primary disabled:pointer-events-none' disabled={!updatable.length} onClick={() => setUpdateAll(true)}>
+                    <ArrowUpCircle /> Update all
+                  </button>
+                </span>
+              )}
+            </>
+          )
         }
       >
         {data.nodes.length === 0 ? (
           <Empty icon={<Server />} title='No nodes reported yet' />
         ) : (
           <div className='overflow-x-auto'>
-            <table className='tbl'>
+            <table className='tbl min-w-225 table-fixed'>
+              <colgroup>
+                <col />
+                <col className='w-37.5' />
+                <col className='w-52.5' />
+                <col className='w-37.5' />
+                <col className='w-24' />
+                <col className='w-30' />
+                <col className='w-32' />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Node</th>
                   <th>Status</th>
+                  <th>Version</th>
                   <th>Address</th>
-                  <th>Code</th>
-                  <th className='text-right tabular-nums'>Config</th>
                   <th className='text-right tabular-nums'>Queries/s</th>
-                  <th className='text-right tabular-nums'>Total</th>
-                  <th className='text-right tabular-nums'>Cache</th>
-                  <th className='text-right tabular-nums'>List rules</th>
                   <th>Last contact</th>
                   <th>
                     <span className='sr-only'>Actions</span>
@@ -425,44 +574,66 @@ export default function Nodes() {
                 </tr>
               </thead>
               <tbody>
-                {data.nodes.map((n) => (
-                  <tr key={n.name} className='hover:bg-[#fafbfc]'>
-                    <td className='min-w-[220px]'>
-                      <b>{n.name}</b> {n.role === 'controller' && <span className='badge accent'>Controller</span>}
-                      {n.started_at && (
-                        <div className='text-small text-muted'>
-                          v{n.software_version} · up since {new Date(n.started_at).toLocaleString()}
+                {data.nodes.map((n) => {
+                  const outdated = admin && nodeOutdated(n, data.target_version);
+                  const controller = n.role === 'controller';
+                  return (
+                    <tr key={n.name} className='cursor-pointer hover:bg-[#fafbfc]' onClick={() => setDetails(n.name)}>
+                      <td className='truncate'>
+                        <button className='cursor-pointer font-semibold text-fg hover:text-primary hover:underline' onClick={() => setDetails(n.name)}>
+                          {n.name}
+                        </button>{' '}
+                        {controller && <span className='badge accent'>Controller</span>}
+                      </td>
+                      <td title={n.sync_error ?? undefined}>
+                        <Health n={n} />
+                      </td>
+                      <td>
+                        {n.software_version ? (
+                          <span className='inline-flex items-center gap-2'>
+                            <span className='font-mono text-small'>v{n.software_version}</span>
+                            <VersionBadge n={n} target={data.target_version} />
+                          </span>
+                        ) : (
+                          <span className='text-faint'>-</span>
+                        )}
+                      </td>
+                      <td className='truncate font-mono text-small'>
+                        {n.address || '-'}
+                      </td>
+                      <td className='text-right tabular-nums'>{n.last_seen ? n.qps : '-'}</td>
+                      <td className='text-small whitespace-nowrap text-muted'>{timeAgo(n.last_seen)}</td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {/* fixed slots, an absent button leaves its gap */}
+                        <div className='flex justify-end gap-1'>
+                          {outdated ? (
+                            <UpdateButton icon n={n} target={data.target_version} onUpdate={() => setUpdate(n)} />
+                          ) : (
+                            <span className='w-7.5' />
+                          )}
+                          {admin ? (
+                            // disabled buttons get no pointer events in every browser, the wrapper takes the hover
+                            <span className={`inline-flex ${controller ? 'cursor-not-allowed' : ''}`} title={controller ? "The controller can't be removed" : 'Remove from cluster'}>
+                              <button
+                                className='btn btn-ghost btn-sm btn-icon disabled:pointer-events-none'
+                                aria-label={controller ? `Remove ${n.name}, the controller can't be removed` : `Remove ${n.name}`}
+                                disabled={controller}
+                                onClick={() => setRemove(n.name)}
+                              >
+                                <Trash2 />
+                              </button>
+                            </span>
+                          ) : (
+                            <span className='w-7.5' />
+                          )}
+                          <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Details of ${n.name}`} title='Details' onClick={() => setDetails(n.name)}>
+                            <ChevronRight />
+                          </button>
                         </div>
-                      )}
-                      {n.system && <SystemLine s={n.system} />}
-                      {n.sync_error && <div className='text-small text-danger'>{n.sync_error}</div>}
-                      <NodeUpdate n={n} target={data.target_version} admin={admin} onUpdate={() => setUpdate(n)} />
-                    </td>
-                    <td>
-                      <Health n={n} />
-                    </td>
-                    <td className='font-mono text-small'>{n.address}</td>
-                    <td className='font-mono text-small whitespace-nowrap' title={n.fingerprint ?? ''}>
-                      {n.code}
-                    </td>
-                    <td className='text-right tabular-nums'>{n.last_seen ? `v${n.config_version}` : '-'}</td>
-                    <td className='text-right tabular-nums'>{n.qps}</td>
-                    <td className='text-right tabular-nums'>{fmtNumber(n.total_queries)}</td>
-                    <td className='text-right tabular-nums'>{fmtNumber(n.cache_entries)}</td>
-                    <td className='text-right tabular-nums' title={n.blocklists.map((b) => `${b.name}: ${b.rules}${b.error ? ` (${b.error})` : ''}`).join('\n')}>
-                      {fmtNumber(n.blocklists.reduce((s, b) => s + b.rules, 0))}
-                      {n.blocklists.some((b) => b.error) && <span className='badge danger ml-1.5'>!</span>}
-                    </td>
-                    <td className='text-small text-muted'>{timeAgo(n.last_seen)}</td>
-                    <td className='text-right whitespace-nowrap'>
-                      {admin && n.role !== 'controller' && (
-                        <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Remove ${n.name}`} title='Remove from cluster' onClick={() => setRemove(n.name)}>
-                          <Trash2 />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -470,8 +641,6 @@ export default function Nodes() {
       </Card>
 
       <ProtocolsCard admin={admin} />
-
-      <UpdatesCard admin={admin} />
 
       <Card title='Add a node' sub='Nodes run the same image as the controller.'>
         <div className='flex flex-col gap-4 p-5'>
@@ -503,10 +672,74 @@ WARREN_JOIN_TOKEN=${joinTokenHint(data.join_token_source)}`}
           </div>
         </div>
       </Card>
+      {detailNode && (
+        <NodeDetails
+          n={detailNode}
+          data={data}
+          admin={admin}
+          onClose={() => setDetails(null)}
+          onUpdate={() => {
+            setDetails(null);
+            setUpdate(detailNode);
+          }}
+          onRemove={() => {
+            setDetails(null);
+            setRemove(detailNode.name);
+          }}
+        />
+      )}
+      {updateAll && (
+        <Confirm
+          title={`Update ${updatable.length} ${updatable.length === 1 ? 'node' : 'nodes'} to v${data.target_version}?`}
+          confirmLabel='Update all'
+          safe
+          onClose={() => setUpdateAll(false)}
+          onConfirm={async () => {
+            const failed: string[] = [];
+            for (const n of updatable) {
+              try {
+                await api.post('/api/update', { node: n.name });
+              } catch (e) {
+                failed.push(`${n.name}: ${errMsg(e)}`);
+              }
+            }
+            for (const f of failed) toast(f, true);
+            if (failed.length < updatable.length) toast(`Updating ${updatable.length - failed.length} ${updatable.length - failed.length === 1 ? 'node' : 'nodes'}`);
+            reload();
+          }}
+        >
+          <ul className='grid gap-1 pl-5'>
+            {updatable.map((n) => (
+              <li key={n.name} className='list-disc'>
+                <b>{n.name}</b> <span className='text-muted'>v{n.software_version}</span>
+              </li>
+            ))}
+          </ul>
+          <p className='mt-2'>
+            Each one installs the new version and restarts, the others keep answering DNS in the meantime.
+            {updatable.some((n) => n.role === 'controller') && ' The controller goes last: the web interface is gone for a few seconds and comes back with the new version.'}
+          </p>
+          {manual.length > 0 && (
+            <p className='mt-2 text-muted'>
+              Not included, update by hand:{' '}
+              {manual.map((n, i) => (
+                <span key={n.name}>
+                  {i > 0 && ', '}
+                  <a href={updateDocsUrl(n)} target='_blank' rel='noreferrer' title={`How to update ${n.name}`}>
+                    {n.name}
+                  </a>
+                </span>
+              ))}
+              .
+            </p>
+          )}
+        </Confirm>
+      )}
       {update && (
         <Confirm
           title={`Update ${update.name} to v${data.target_version}?`}
           confirmLabel='Update'
+          safe
           onClose={() => setUpdate(null)}
           onConfirm={async () => {
             await api.post('/api/update', { node: update.name });

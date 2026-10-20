@@ -31,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`flex max-w-[420px] items-center gap-2 rounded-md px-3.5 py-2.5 text-[13.5px] text-white shadow-[0_6px_20px_rgba(0,0,0,.2)] [&>svg]:size-4 [&>svg]:flex-none ${t.error ? 'bg-danger' : 'bg-fg'}`}
+            className={`flex max-w-105 items-center gap-2 rounded-md px-3.5 py-2.5 text-[13.5px] text-white shadow-[0_6px_20px_rgba(0,0,0,.2)] [&>svg]:size-4 [&>svg]:flex-none ${t.error ? 'bg-danger' : 'bg-fg'}`}
           >
             {t.error ? <AlertCircle /> : <CheckCircle2 />}
             {t.text}
@@ -101,7 +101,7 @@ export function Field({ label, hint, children }: { label: ReactNode; hint?: Reac
     control = cloneElement(el, { id, 'aria-describedby': hint ? `${id}-hint` : el.props['aria-describedby'] });
   }
   return (
-    <div className='flex min-w-0 flex-col gap-[5px] [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
+    <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
       <label htmlFor={id}>{label}</label>
       {control}
       {hint && (
@@ -115,7 +115,7 @@ export function Field({ label, hint, children }: { label: ReactNode; hint?: Reac
 
 export function Card({ title, sub, actions, id, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; id?: string; children?: ReactNode }) {
   return (
-    <section className='scroll-mt-[72px] rounded-lg border border-line bg-surface shadow-card' id={id}>
+    <section className='scroll-mt-18 rounded-lg border border-line bg-surface shadow-card' id={id}>
       <div className={`flex flex-wrap items-center justify-between gap-3 px-5 py-4 ${children ? 'border-b border-line-soft' : ''}`}>
         <div className='min-w-[min(100%,280px)] flex-1'>
           <h2>{title}</h2>
@@ -140,9 +140,9 @@ export function LoadState({ error, retry, what }: { error?: string; retry: () =>
   if (!error) return <Loading />;
   return (
     <div className='flex flex-col items-center gap-2.5 px-5 py-10 text-center text-muted' role='alert'>
-      <AlertCircle className='size-[28px] text-danger' />
+      <AlertCircle className='size-7 text-danger' />
       <h3 className='text-fg'>Could not load {what}</h3>
-      <p className='max-w-[520px] text-small'>{error}</p>
+      <p className='max-w-130 text-small'>{error}</p>
       <button className='btn' onClick={retry}>
         <RotateCw /> Try again
       </button>
@@ -186,7 +186,7 @@ export function FormError({ children }: { children: ReactNode }) {
 
 export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
-    <div className='flex flex-col items-center gap-2.5 px-5 py-12 text-center text-muted [&>svg]:size-[34px] [&>svg]:text-faint'>
+    <div className='flex flex-col items-center gap-2.5 px-5 py-12 text-center text-muted [&>svg]:size-8.5 [&>svg]:text-faint'>
       {icon}
       <h3 className='text-fg'>{title}</h3>
       {children}
@@ -214,14 +214,14 @@ export function Modal({ title, children, footer, onClose, wide }: { title: React
   return (
     <div className='fixed inset-0 z-50 grid place-items-center bg-[rgba(20,22,26,0.45)] p-5' onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`flex max-h-[90vh] flex-col rounded-[10px] bg-surface shadow-[0_12px_40px_rgba(0,0,0,.25)] ${wide ? 'w-[min(820px,100%)]' : 'w-[min(560px,100%)]'}`} role='dialog' aria-modal='true'>
-        <div className='flex items-center justify-between px-[22px] pt-[18px]'>
+        <div className='flex items-center justify-between px-5.5 pt-4.5'>
           <h2>{title}</h2>
           <button className='btn btn-ghost btn-icon' onClick={onClose} aria-label='Close'>
             <X />
           </button>
         </div>
-        <div className='flex flex-col gap-3.5 overflow-y-auto px-[22px] py-4'>{children}</div>
-        {footer && <div className='flex justify-end gap-2 border-t border-line-soft px-[22px] py-3.5'>{footer}</div>}
+        <div className='flex flex-col gap-3.5 overflow-y-auto px-5.5 py-4'>{children}</div>
+        {footer && <div className='flex justify-end gap-2 border-t border-line-soft px-5.5 py-3.5'>{footer}</div>}
       </div>
     </div>
   );
@@ -233,10 +233,12 @@ export function Confirm({
   confirmLabel = 'Delete',
   onConfirm,
   onClose,
+  safe,
 }: {
   title: string;
   children: ReactNode;
   confirmLabel?: string;
+  safe?: boolean;
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
 }) {
@@ -251,7 +253,7 @@ export function Confirm({
             Cancel
           </button>
           <button
-            className='btn btn-danger-solid'
+            className={`btn ${safe ? 'btn-primary' : 'btn-danger-solid'}`}
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -278,7 +280,7 @@ export function PageHead({ title, sub, actions }: { title: ReactNode; sub?: Reac
     <div className='flex flex-wrap items-end justify-between gap-4'>
       <div>
         <h1>{title}</h1>
-        {sub && <p className='mt-1.5 max-w-[760px] leading-[1.45] text-muted'>{sub}</p>}
+        {sub && <p className='mt-1.5 max-w-190 leading-[1.45] text-muted'>{sub}</p>}
       </div>
       {actions && <div className='flex flex-wrap items-center gap-2.5'>{actions}</div>}
     </div>

@@ -4,7 +4,9 @@ title: Updates
 
 # Updates
 
-The controller looks for new releases on GitHub every 6 hours. When there is one, the top bar says so and the _Nodes_ page offers _Update to v…_ for every host. _Check now_ on the _Updates_ card looks right away.
+The controller looks for new releases on GitHub every 6 hours. When a host runs an older version, the sidebar says so and the _Nodes_ page marks it with the new version number. The refresh button on the _Cluster members_ card looks for a release right away.
+
+Update a single host with the arrow button in its row or _Update to v…_ in its details, or all of them at once with _Update all_. A host that can't update from the web interface has the button greyed out: hover it for the reason, its details link to the instructions for its install method.
 
 How a host updates depends on how it was installed:
 
@@ -17,11 +19,11 @@ How a host updates depends on how it was installed:
 
 Only admins can start an update. The controller asks the nodes through the cluster connection, so a node needs no open port for it. A host that updates stops answering DNS for a few seconds while the others keep answering. When the controller updates itself, the web interface is gone for a few seconds and comes back with the new version.
 
-Update the nodes one at a time and the controller last, so clients always have a host that answers.
+_Update all_ updates the controller last. If you update hosts one by one, keep that order too, so clients always have a host that answers.
 
 Pre-releases are only offered when the controller already runs a pre-release. A node that is older than the controller can be updated to the controller's version even without a new release.
 
-If an update fails, the _Nodes_ page shows the reason next to the host.
+If an update fails, the host's version shows _Update failed_; hover it or open the host's details for the reason.
 
 ## Packages
 

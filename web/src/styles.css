@@ -75,9 +75,9 @@
 
 @layer components {
   .btn {
-    @apply inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3.5 font-medium whitespace-nowrap text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3.5 font-medium whitespace-nowrap text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-55;
     & svg {
-      @apply size-[15px];
+      @apply size-3.75;
     }
   }
   .btn-primary {
@@ -96,11 +96,11 @@
     @apply h-7 px-2.5 text-[13px];
   }
   .btn-icon {
-    @apply w-[30px] justify-center px-0;
+    @apply w-7.5 justify-center px-0;
   }
 
   .input {
-    @apply h-[34px] w-full min-w-0 rounded-md border border-line bg-surface px-2.5 text-fg focus:border-primary focus:outline-2 focus:outline-primary-soft;
+    @apply h-8.5 w-full min-w-0 rounded-md border border-line bg-surface px-2.5 text-fg focus:border-primary focus:outline-2 focus:outline-primary-soft;
     &.invalid {
       @apply border-danger;
     }
@@ -110,12 +110,12 @@
   }
 
   .badge {
-    @apply inline-flex h-[22px] items-center gap-[5px] rounded border border-line-soft bg-surface-2 px-2 text-xs font-semibold whitespace-nowrap text-muted;
+    @apply inline-flex h-5.5 items-center gap-1.25 rounded border border-line-soft bg-surface-2 px-2 text-xs font-semibold whitespace-nowrap text-muted;
     & svg {
-      @apply size-[13px];
+      @apply size-3.25;
     }
     &.type {
-      @apply min-w-[52px] justify-center border-[#dfe4ea] bg-[#eef1f5] font-mono text-[#2f3a48];
+      @apply min-w-13 justify-center border-[#dfe4ea] bg-[#eef1f5] font-mono text-[#2f3a48];
     }
     &.ok {
       @apply border-[#c4e4cc] bg-ok-soft text-ok;
@@ -161,5 +161,20 @@
     & tr:last-child td {
       @apply border-b-0;
     }
+  }
+}
+
+.tip-in {
+  animation: tip-in 120ms ease-out;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--tip-from, 3px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip-in {
+    animation: none;
   }
 }
