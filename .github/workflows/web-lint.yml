@@ -1,0 +1,44 @@
+name: Web lint
+
+# formatting (Prettier) and the Tailwind CSS IntelliSense warnings of the web UI
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/web-lint.yml']
+  pull_request:
+    paths: ['web/**', '.github/workflows/web-lint.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      # fix locally with: npm run format
+      - name: Check formatting
+        run: npm run format:check
+
+      # canonical classes are fixed locally with: npm run lint:tailwind -- --fix
+      - name: Check Tailwind classes
+        if: ${{ !cancelled() }}
+        run: npm run lint:tailwind
