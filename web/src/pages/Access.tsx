@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, KeyRound, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Copy, KeyRound, Pencil, Plus, Trash, Users } from 'lucide-react';
 import { api, MIN_PASSWORD, timeAgo, type ApiTokenInfo, type OidcInfo, type Role, type UserInfo } from '../api';
 import { Card, Confirm, Empty, Field, FormError, LoadState, Modal, Notice, PageHead, Toggle, errMsg, useIsAdmin, useLoad, useSession, useToast } from '../components/ui';
 
@@ -331,7 +331,7 @@ export default function Access() {
                       </button>
                       {u.username !== 'admin' && (
                         <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Delete ${u.username}`} title='Delete' onClick={() => setDel({ kind: 'user', id: u.username, label: u.username })}>
-                          <Trash2 />
+                          <Trash />
                         </button>
                       )}
                     </td>
@@ -381,7 +381,7 @@ export default function Access() {
                     <td className='text-muted text-small'>{timeAgo(t.last_used)}</td>
                     <td className='text-right whitespace-nowrap'>
                       <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Revoke ${t.name}`} title='Revoke' onClick={() => setDel({ kind: 'token', id: t.id, label: t.name })}>
-                        <Trash2 />
+                        <Trash />
                       </button>
                     </td>
                   </tr>

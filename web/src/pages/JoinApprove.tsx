@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CheckCircle2, Server, XCircle } from 'lucide-react';
+import { CircleCheck, CircleX, Server } from 'lucide-react';
 import { api, revokeAtCaMessage, timeAgo, type JoinRequest, type RevokeAtCa } from '../api';
 import { Card, Empty, Loading, Notice, PageHead, errMsg, useIsAdmin, useLoad, useToast } from '../components/ui';
 
@@ -101,7 +101,7 @@ export default function JoinApprove() {
             )}
             {r.status === 'approved' && (
               <div className='flex items-start gap-3 [&>svg]:size-7 [&>svg]:flex-none [&>svg]:text-ok'>
-                <CheckCircle2 />
+                <CircleCheck />
                 <div className='flex flex-col gap-2.5'>
                   <b>{r.name} is a member of the cluster.</b>
                   <span className='text-muted'>It finishes its setup by itself and appears in the node list within a few seconds.</span>
@@ -110,7 +110,7 @@ export default function JoinApprove() {
             )}
             {r.status === 'rejected' && (
               <div className='flex items-start gap-3 [&>svg]:size-7 [&>svg]:flex-none [&>svg]:text-danger'>
-                <XCircle />
+                <CircleX />
                 <div className='flex flex-col gap-2.5'>
                   <b>Request rejected.</b>
                   <span className='text-muted'>The server is not admitted. It can send a new request.</span>

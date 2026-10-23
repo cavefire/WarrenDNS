@@ -1,5 +1,5 @@
 import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, Info, Loader2, RotateCw, X } from 'lucide-react';
+import { CircleCheck, CircleExclamationPoint, Info, LoaderCircle, RotateCw, X } from 'lucide-react';
 import type { Caller } from '../api';
 
 export const SessionContext = createContext<{ me: Caller; logout: () => void } | null>(null);
@@ -33,7 +33,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={t.id}
             className={`flex max-w-105 items-center gap-2 rounded-md px-3.5 py-2.5 text-[13.5px] text-white shadow-[0_6px_20px_rgba(0,0,0,.2)] [&>svg]:size-4 [&>svg]:flex-none ${t.error ? 'bg-danger' : 'bg-fg'}`}
           >
-            {t.error ? <AlertCircle /> : <CheckCircle2 />}
+            {t.error ? <CircleExclamationPoint /> : <CircleCheck />}
             {t.text}
           </div>
         ))}
@@ -131,7 +131,7 @@ export function Card({ title, sub, actions, id, children }: { title: ReactNode; 
 export function Loading() {
   return (
     <div className='p-10 text-center text-faint'>
-      <Loader2 className='animate-spin' size={20} />
+      <LoaderCircle className='animate-spin' size={20} />
     </div>
   );
 }
@@ -140,7 +140,7 @@ export function LoadState({ error, retry, what }: { error?: string; retry: () =>
   if (!error) return <Loading />;
   return (
     <div className='flex flex-col items-center gap-2.5 px-5 py-10 text-center text-muted' role='alert'>
-      <AlertCircle className='size-7 text-danger' />
+      <CircleExclamationPoint className='size-7 text-danger' />
       <h3 className='text-fg'>Could not load {what}</h3>
       <p className='max-w-130 text-small'>{error}</p>
       <button className='btn' onClick={retry}>
@@ -199,7 +199,7 @@ export function Notice({ children, warn }: { children: ReactNode; warn?: boolean
     <div
       className={`flex items-start gap-2.5 rounded-md border px-3.5 py-3 text-[13px] leading-[1.45] [&>svg]:mt-px [&>svg]:size-4 [&>svg]:flex-none ${warn ? 'border-[#f2dcac] bg-warn-soft text-[#5e3a00]' : 'border-[#c9dbf6] bg-primary-soft text-[#173b72]'}`}
     >
-      {warn ? <AlertCircle /> : <Info />}
+      {warn ? <CircleExclamationPoint /> : <Info />}
       <div>{children}</div>
     </div>
   );

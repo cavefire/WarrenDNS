@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, FileUp, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Download, FileUp, RefreshCw, Trash, Upload } from 'lucide-react';
 import { api, type CertInfo, type HostCertInfo, type TlsInfo } from '../api';
 import { Card, Confirm, Field, FileButton, FormError, LoadState, Modal, Notice, PageHead, ReadOnlyNotice, Toggle, errMsg, sentence, useIsAdmin, useLoad, useToast } from '../components/ui';
 
@@ -202,7 +202,7 @@ function HostsCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
                     </button>
                     {h.certificate && (
                       <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Remove the certificate of ${h.name}`} title='Remove the certificate' onClick={() => setRemoving(h)}>
-                        <Trash2 />
+                        <Trash />
                       </button>
                     )}
                   </td>
@@ -467,7 +467,7 @@ export default function TlsPage() {
           actions={
             admin && (
               <button className='btn btn-danger' onClick={() => setDroppingLegacy(true)}>
-                <Trash2 /> Delete it now
+                <Trash /> Delete it now
               </button>
             )
           }

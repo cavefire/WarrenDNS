@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowUpCircle, CheckCircle2, ChevronRight, Copy, ExternalLink, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { ChevronRight, CircleArrowUp, CircleCheck, CircleExclamationPoint, Copy, ExternalLink, RefreshCw, Server, Trash } from 'lucide-react';
 import {
   api,
   nodeOutdated,
@@ -69,18 +69,18 @@ function VersionBadge({ n, target }: { n: NodeInfo; target: string }) {
   if (u?.state.phase === 'failed')
     return (
       <span className='badge danger' title={`Update to v${u.state.version} failed: ${u.state.error}`}>
-        <AlertCircle /> Update failed
+        <CircleExclamationPoint /> Update failed
       </span>
     );
   if (nodeOutdated(n, target))
     return (
       <span className='badge warn' title={`v${target} is available`}>
-        <ArrowUpCircle /> v{target}
+        <CircleArrowUp /> v{target}
       </span>
     );
   return (
     <span className='badge ok' title='Up to date'>
-      <CheckCircle2 /> Latest
+      <CircleCheck /> Latest
     </span>
   );
 }
@@ -106,7 +106,7 @@ function UpdateButton({ n, target, onUpdate, icon }: { n: NodeInfo; target: stri
         disabled={!!why}
         onClick={onUpdate}
       >
-        <ArrowUpCircle />
+        <CircleArrowUp />
         {!icon && ` Update to v${target}`}
       </button>
     </span>
@@ -151,7 +151,7 @@ function NodeDetails({ n, data, admin, onClose, onUpdate, onRemove }: { n: NodeI
           <>
             {n.role !== 'controller' && (
               <button className='btn btn-danger mr-auto' onClick={onRemove}>
-                <Trash2 /> Remove from cluster
+                <Trash /> Remove from cluster
               </button>
             )}
             {outdated && manualUpdateReason(n) && (
@@ -556,7 +556,7 @@ export default function Nodes() {
                   title={manual.length ? `${manual.map((n) => n.name).join(', ')} ${manual.length === 1 ? 'needs' : 'need'} updating by hand` : undefined}
                 >
                   <button className='btn btn-primary disabled:pointer-events-none' disabled={!updatable.length} onClick={() => setUpdateAll(true)}>
-                    <ArrowUpCircle /> Update all
+                    <CircleArrowUp /> Update all
                   </button>
                 </span>
               )}
@@ -632,7 +632,7 @@ export default function Nodes() {
                                 disabled={controller}
                                 onClick={() => setRemove(n.name)}
                               >
-                                <Trash2 />
+                                <Trash />
                               </button>
                             </span>
                           ) : (

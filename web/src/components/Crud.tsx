@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash } from 'lucide-react';
 import { api } from '../api';
 import { Card, Confirm, Empty, FormError, LoadState, Modal, errMsg, toggleClass, toggleInputClass, toggleTrackClass, useIsAdmin, useLoad, useToast } from './ui';
 
@@ -141,7 +141,7 @@ export function CrudCard<T extends { id: string }>({
                           <Pencil />
                         </button>
                         <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Delete ${label(item)}`} title='Delete' onClick={() => setDeleting(item)}>
-                          <Trash2 />
+                          <Trash />
                         </button>
                       </>
                     )}

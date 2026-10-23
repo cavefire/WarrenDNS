@@ -3,17 +3,17 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from
 import {
   Activity,
   ArrowRightLeft,
-  ArrowUpCircle,
   Ban,
   Boxes,
   ChevronRight,
+  CircleArrowUp,
   DatabaseBackup,
   FileClock,
   Globe,
   KeyRound,
   LayoutDashboard,
-  Lock,
   ListChecks,
+  Lock,
   LogOut,
   Menu,
   Network,
@@ -155,7 +155,7 @@ function UpdateAlert() {
   return (
     <div role='status' className='mx-1 mt-6 rounded-lg border border-[#f2dcac] bg-warn-soft p-3 text-[13px] leading-[1.45] text-[#5e3a00]'>
       <div className='flex items-center gap-2 font-semibold text-warn'>
-        <ArrowUpCircle size={16} className='flex-none' />
+        <CircleArrowUp size={16} className='flex-none' />
         Update available
       </div>
       <p className='mt-1'>
@@ -203,7 +203,7 @@ function UpdateBadge() {
   if (!data?.available) return null;
   return (
     <Link to='/nodes' className='badge warn hover:no-underline' title='See the Nodes page'>
-      <ArrowUpCircle />
+      <CircleArrowUp />
       <span className='max-sm:sr-only'>WarrenDNS {data.check.latest?.version} is available</span>
     </Link>
   );

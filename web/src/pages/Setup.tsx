@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, Network, Server, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleCheck, CircleX, LoaderCircle, Network, Server } from 'lucide-react';
 import { api, MIN_PASSWORD, type Joining, type SetupInfo } from '../api';
 import { Logo, brandClass } from '../App';
 import { FormError, errMsg } from '../components/ui';
@@ -105,7 +105,7 @@ export default function Setup({ info }: { info: SetupInfo }) {
       body = (
         <>
           <div className='flex items-start gap-3 [&>svg]:size-7 [&>svg]:flex-none [&>svg]:text-ok'>
-            <CheckCircle2 />
+            <CircleCheck />
             <div className='flex flex-col gap-2.5'>
               <h2>{joining.name} joined the cluster</h2>
               <p className='leading-normal text-muted'>
@@ -133,7 +133,7 @@ export default function Setup({ info }: { info: SetupInfo }) {
           </a>
           <div className='flex flex-wrap items-center gap-2.5 justify-between'>
             <span className='flex items-center gap-2 text-[13px] text-muted [&_svg]:size-4'>
-              <Loader2 className='animate-spin' /> Waiting for approval...
+              <LoaderCircle className='animate-spin' /> Waiting for approval...
             </span>
             <button type='button' className='btn btn-sm' onClick={startOver}>
               Cancel
@@ -145,7 +145,7 @@ export default function Setup({ info }: { info: SetupInfo }) {
       body = (
         <>
           <div className='flex items-start gap-3 [&>svg]:size-7 [&>svg]:flex-none [&>svg]:text-danger'>
-            <XCircle />
+            <CircleX />
             <div className='flex flex-col gap-2.5'>
               <h2>{status === 'rejected' ? 'The controller rejected this server' : 'The request expired'}</h2>
               <p className='leading-normal text-muted'>
@@ -165,7 +165,7 @@ export default function Setup({ info }: { info: SetupInfo }) {
         <h2>Starting WarrenDNS…</h2>
         <p className='leading-normal text-muted'>This server is now the controller of a new cluster. You are taken to the sign-in page in a moment.</p>
         <span className='flex items-center gap-2 text-[13px] text-muted [&_svg]:size-4'>
-          <Loader2 className='animate-spin' /> Starting services
+          <LoaderCircle className='animate-spin' /> Starting services
         </span>
       </>
     );

@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, FileText, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Download, FileText, Pencil, Plus, Search, Trash, Upload } from 'lucide-react';
 import { api, download, TTL_OPTIONS, ttlLabel, type DnsRecord, type Zone } from '../api';
 import { Card, Confirm, Empty, Field, FileButton, FormError, LoadState, Loading, Notice, ReadOnlyNotice, Toggle, errMsg, tabClass, useIsAdmin, useLoad, useToast } from '../components/ui';
 import { ModeField } from './Zones';
@@ -178,7 +178,7 @@ function RecordEditor({ zone, initial, onDone, onDelete }: { zone: Zone; initial
       <div className='flex items-center gap-2'>
         {onDelete && (
           <button className='btn btn-danger' onClick={onDelete}>
-            <Trash2 /> Delete
+            <Trash /> Delete
           </button>
         )}
         <span className='flex-1' />
@@ -258,7 +258,7 @@ function Records({ zone, reload }: { zone: Zone; reload: () => void }) {
             </select>
             {admin && selected.size > 0 && (
               <button className='btn btn-danger' onClick={() => setConfirm({ ids: [...selected], label: `${selected.size} selected records` })}>
-                <Trash2 /> Delete {selected.size}
+                <Trash /> Delete {selected.size}
               </button>
             )}
           </div>
@@ -479,7 +479,7 @@ function ZoneSettings({ zone, reload }: { zone: Zone; reload: () => void }) {
           sub={`Removes ${zone.name} and all ${zone.records.length} records from every node. This cannot be undone, but the audit log keeps a copy.`}
           actions={
             <button className='btn btn-danger' onClick={() => setConfirm(true)}>
-              <Trash2 /> Delete zone
+              <Trash /> Delete zone
             </button>
           }
         />
