@@ -1,6 +1,6 @@
 import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { CircleCheck, CircleExclamationPoint, Info, LoaderCircle, RotateCw, X } from 'lucide-react';
-import type { Caller } from '../api';
+import { CircleCheck, CircleExclamationPoint, Eye, Info, LoaderCircle, Pencil, RotateCw, Settings2, X } from 'lucide-react';
+import { can, PERMISSIONS, permissionLabel, ZONE_LEVELS, zoneLevel, type Caller, type Permission, type ZoneLevel } from '../api';
 
 export const SessionContext = createContext<{ me: Caller; logout: () => void } | null>(null);
 
@@ -10,8 +10,13 @@ export function useSession() {
   return s;
 }
 
-export function useIsAdmin() {
-  return useSession().me.role === 'admin';
+export function useCan(p: Permission) {
+  return can(useSession().me, p);
+}
+
+export function useZoneLevel(id: string | undefined) {
+  const { me } = useSession();
+  return id ? zoneLevel(me, id) : null;
 }
 
 type Toast = { id: number; text: string; error?: boolean };
@@ -86,6 +91,86 @@ export function Toggle({ checked, onChange, label, ariaLabel, disabled }: { chec
       <span className={toggleTrackClass} />
       {label && <span>{label}</span>}
     </label>
+  );
+}
+
+// a list of checkboxes in a bordered box, labelled like a Field
+export function CheckList({
+  label,
+  hint,
+  options,
+  value,
+  onChange,
+  disabled,
+  implied = [],
+  empty,
+}: {
+  label: ReactNode;
+  hint?: ReactNode;
+  options: { id: string; label: ReactNode; hint?: ReactNode }[];
+  value: string[];
+  onChange: (v: string[]) => void;
+  disabled?: boolean;
+  implied?: string[];
+  empty?: ReactNode;
+}) {
+  return (
+    <fieldset className='flex min-w-0 flex-col gap-1.25'>
+      <legend className='mb-1.25 text-small font-semibold text-muted'>{label}</legend>
+      {options.length === 0 ? (
+        <p className='rounded-md border border-dashed border-line px-3 py-2.5 text-small text-faint'>{empty}</p>
+      ) : (
+        <div className='max-h-66 overflow-y-auto rounded-md border border-line'>
+          {options.map((o) => {
+            const by = implied.includes(o.id);
+            const off = disabled || by;
+            return (
+              <label key={o.id} className={`flex items-start gap-2.5 border-b border-line-soft px-3 py-2 last:border-b-0 ${off ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-[#fafbfc]'}`}>
+                <input
+                  type='checkbox'
+                  className='mt-0.5 size-3.5 flex-none'
+                  checked={by || value.includes(o.id)}
+                  disabled={off}
+                  onChange={(e) => onChange(e.target.checked ? [...value, o.id] : value.filter((x) => x !== o.id))}
+                />
+                <span className={`min-w-0 ${off ? 'opacity-70' : ''}`}>
+                  <span className='block leading-tight font-medium'>{o.label}</span>
+                  {o.hint && <span className='mt-0.5 block text-small leading-[1.4] text-muted'>{o.hint}</span>}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+      {hint && <span className='text-xs text-faint'>{hint}</span>}
+    </fieldset>
+  );
+}
+
+const LEVEL_ICONS: Record<ZoneLevel, ReactNode> = { view: <Eye />, edit: <Pencil />, manage: <Settings2 /> };
+
+// permission badges: blue for the ones that change things
+export function PermissionBadges({ permissions }: { permissions: Permission[] }) {
+  if (!permissions.length) return <span className='text-faint'>-</span>;
+  return (
+    <span className='flex flex-wrap gap-1'>
+      {PERMISSIONS.filter((p) => permissions.includes(p.id)).map((p) => (
+        <span key={p.id} className={`badge ${p.id === 'cluster_viewer' ? '' : 'info'}`} title={p.hint}>
+          {p.label}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// what the caller may do with a zone, the tooltip explains it
+export function ZoneLevelBadge({ level }: { level: ZoneLevel }) {
+  const l = ZONE_LEVELS.find((x) => x.id === level);
+  return (
+    <span className='badge' title={l?.hint}>
+      {LEVEL_ICONS[level]}
+      {l?.label ?? level} access
+    </span>
   );
 }
 
@@ -287,10 +372,10 @@ export function PageHead({ title, sub, actions }: { title: ReactNode; sub?: Reac
   );
 }
 
-export function ReadOnlyNotice() {
-  const admin = useIsAdmin();
-  if (admin) return null;
-  return <Notice>You have read-only access. Changes need the admin role.</Notice>;
+export function ReadOnlyNotice({ need = 'cluster_admin', allowed }: { need?: Permission; allowed?: boolean }) {
+  const has = useCan(need);
+  if (allowed ?? has) return null;
+  return <Notice>You have read-only access here. Changes need the {permissionLabel(need)} permission.</Notice>;
 }
 
 export function sentence(s: string) {

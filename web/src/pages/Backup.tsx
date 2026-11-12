@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { api, download } from '../api';
-import { Card, Confirm, FileButton, Notice, PageHead, errMsg, useIsAdmin, useToast } from '../components/ui';
+import { Card, Confirm, FileButton, Notice, PageHead, errMsg, useCan, useToast } from '../components/ui';
 
 export default function Backup() {
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const [pending, setPending] = useState<{ name: string; data: unknown } | null>(null);
 
@@ -25,7 +25,7 @@ export default function Backup() {
           )
         }
       >
-        {!admin && <p className='px-5 py-4 text-[13px] leading-[1.45] text-muted'>Downloading a backup needs the admin role.</p>}
+        {!admin && <p className='px-5 py-4 text-[13px] leading-[1.45] text-muted'>Downloading and restoring a backup needs the Cluster admin permission.</p>}
       </Card>
       {admin && (
         <Card

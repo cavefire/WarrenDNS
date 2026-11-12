@@ -102,6 +102,33 @@ const MIGRATIONS: &[&str] = &[
         data       TEXT NOT NULL,
         updated_at TEXT NOT NULL
     );",
+    // roles become permissions (perms.rs): admin gets cluster, user and zone admin,
+    // viewer gets cluster viewer. Groups grant zone levels, zones is {zone id: level}
+    r#"ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
+    UPDATE users SET permissions = CASE role
+        WHEN 'admin' THEN '["cluster_admin","user_admin","zone_admin"]'
+        ELSE '["cluster_viewer"]' END;
+    ALTER TABLE users DROP COLUMN role;
+    ALTER TABLE api_tokens ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
+    UPDATE api_tokens SET permissions = CASE role
+        WHEN 'admin' THEN '["cluster_admin","user_admin","zone_admin"]'
+        ELSE '["cluster_viewer"]' END;
+    ALTER TABLE api_tokens DROP COLUMN role;
+    CREATE TABLE groups (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        description TEXT NOT NULL DEFAULT '',
+        sso_groups  TEXT NOT NULL DEFAULT '[]',
+        zones       TEXT NOT NULL DEFAULT '{}',
+        created_at  TEXT NOT NULL
+    );
+    CREATE TABLE group_members (
+        group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+        kind     TEXT NOT NULL CHECK (kind IN ('user', 'token')),
+        member   TEXT NOT NULL,
+        PRIMARY KEY (group_id, kind, member)
+    );
+    CREATE INDEX group_members_member ON group_members(kind, member);"#,
 ];
 
 impl Db {
@@ -223,6 +250,41 @@ mod tests {
             .unwrap();
         assert_eq!(version as usize, MIGRATIONS.len());
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn roles_become_permissions() {
+        let conn = Connection::open_in_memory().unwrap();
+        let before = MIGRATIONS.len() - 1;
+        for sql in &MIGRATIONS[..before] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", before as i64)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO users VALUES ('admin', 'h', 'admin', NULL), ('maria', 'h', 'viewer', NULL);
+             INSERT INTO api_tokens VALUES ('t1', 'ci', 'x', 'admin', '2025-01-01T00:00:00Z', NULL);",
+        )
+        .unwrap();
+        let db = Db::setup(conn).unwrap();
+        let perms = |sql: &str| -> String {
+            db.read(|c| Ok(c.query_row(sql, [], |r| r.get(0))?))
+                .unwrap()
+        };
+        let admin = r#"["cluster_admin","user_admin","zone_admin"]"#;
+        assert_eq!(
+            perms("SELECT permissions FROM users WHERE username = 'admin'"),
+            admin
+        );
+        assert_eq!(
+            perms("SELECT permissions FROM users WHERE username = 'maria'"),
+            r#"["cluster_viewer"]"#
+        );
+        assert_eq!(perms("SELECT permissions FROM api_tokens"), admin);
+        let n: i64 = db
+            .read(|c| Ok(c.query_row("SELECT COUNT(*) FROM groups", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(n, 0);
     }
 
     #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]

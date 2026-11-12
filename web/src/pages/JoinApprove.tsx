@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CircleCheck, CircleX, Server } from 'lucide-react';
 import { api, revokeAtCaMessage, timeAgo, type JoinRequest, type RevokeAtCa } from '../api';
-import { Card, Empty, Loading, Notice, PageHead, errMsg, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { Card, Empty, Loading, Notice, PageHead, errMsg, useCan, useLoad, useToast } from '../components/ui';
 
 interface JoinInfo {
   request: JoinRequest;
@@ -13,7 +13,7 @@ interface JoinInfo {
 // new nodes send the browser here
 export default function JoinApprove() {
   const { id = '' } = useParams();
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const { data, error, reload } = useLoad(() => api.get<JoinInfo>(`/api/nodes/join/${encodeURIComponent(id)}`), [id]);
   const [busy, setBusy] = useState(false);
@@ -117,7 +117,7 @@ export default function JoinApprove() {
                 </div>
               </div>
             )}
-            {r.status === 'pending' && !admin && <Notice>Only admins can approve nodes.</Notice>}
+            {r.status === 'pending' && !admin && <Notice>Approving nodes needs the Cluster admin permission.</Notice>}
           </div>
           <div className='flex items-center justify-end gap-2 rounded-b-lg border-t border-line-soft bg-surface-2 px-5 py-3'>
             {r.status === 'pending' && admin ? (

@@ -213,8 +213,12 @@ fn sso_settings(idp: &MockIdp) -> Value {
         "client_secret": CLIENT_SECRET,
         "redirect_url": "https://dns.example.lan:8443/api/auth/oidc/callback",
         "groups_claim": "groups",
-        "admin_groups": ["dns-admins"],
-        "viewer_groups": ["it-staff"],
+        "permission_groups": {
+            "cluster_admin": ["dns-admins"],
+            "user_admin": ["dns-admins"],
+            "zone_admin": ["dns-admins"],
+            "cluster_viewer": ["it-staff"],
+        },
         "everyone_viewer": false,
         "local_login": true,
     })
@@ -357,10 +361,14 @@ async fn the_client_secret_is_never_sent_back() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.json);
     let mut s = sso_settings(&idp);
     s.as_object_mut().unwrap().remove("client_secret");
-    s["admin_groups"] = json!(["dns-admins", " ops ", "ops"]);
+    s["permission_groups"]["user_admin"] = json!(["dns-admins", " ops ", "ops"]);
     let r = h.put_sso(s, &admin).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.json);
-    assert_eq!(r.json["admin_groups"], json!(["dns-admins", "ops"]));
+    assert_eq!(
+        r.json["permission_groups"]["user_admin"],
+        json!(["dns-admins", "ops"])
+    );
+    assert!(r.json.get("admin_groups").is_none());
     assert!(h.sso_login(&idp, "olga", &["ops"]).await.is_ok());
 
     let mut seen = String::new();
@@ -398,10 +406,18 @@ async fn sso_roles_come_from_the_groups() {
         .unwrap();
     assert_eq!(
         h.me(&c).await.json,
-        json!({ "name": "anna", "role": "admin", "via": "oidc" })
+        json!({
+            "name": "anna",
+            "via": "oidc",
+            "permissions": ["cluster_admin", "user_admin", "zone_admin"],
+            "zones": {},
+        })
     );
     let c = h.sso_login(&idp, "ben", &["it-staff"]).await.unwrap();
-    assert_eq!(h.me(&c).await.json["role"], "viewer");
+    assert_eq!(
+        h.me(&c).await.json["permissions"],
+        json!(["cluster_viewer"])
+    );
 
     let err = h.sso_login(&idp, "carl", &["sales"]).await.unwrap_err();
     assert!(err.contains("carl is not in an allowed group"), "{err}");
@@ -410,12 +426,23 @@ async fn sso_roles_come_from_the_groups() {
 
     let mut s = sso_settings(&idp);
     s["everyone_viewer"] = json!(true);
-    s["viewer_groups"] = json!([]);
+    s["permission_groups"]["cluster_viewer"] = json!([]);
     assert_eq!(h.put_sso(s, &admin).await.status, StatusCode::OK);
     let c = h.sso_login(&idp, "carl", &["sales"]).await.unwrap();
-    assert_eq!(h.me(&c).await.json["role"], "viewer");
+    assert_eq!(
+        h.me(&c).await.json["permissions"],
+        json!(["cluster_viewer"])
+    );
     let c = h.sso_login(&idp, "anna", &["dns-admins"]).await.unwrap();
-    assert_eq!(h.me(&c).await.json["role"], "admin");
+    assert_eq!(
+        h.me(&c).await.json["permissions"],
+        json!([
+            "cluster_admin",
+            "cluster_viewer",
+            "user_admin",
+            "zone_admin"
+        ])
+    );
 
     let r = h
         .call("GET", "/api/auth/oidc/login", None, None, "192.0.2.50")
@@ -435,7 +462,11 @@ async fn password_sign_in_can_be_turned_off_by_an_sso_admin() {
     let h = harness();
     let admin = h.admin().await;
     let idp = MockIdp::start("warrendns", CLIENT_SECRET).await;
-    let (_, token) = h.app.auth.create_token("ansible", Role::Admin).unwrap();
+    let (_, token) = h
+        .app
+        .auth
+        .create_token("ansible", &crate::perms::admin_set(), &[])
+        .unwrap();
     assert_eq!(
         h.put_sso(sso_settings(&idp), &admin).await.status,
         StatusCode::OK
@@ -470,7 +501,7 @@ async fn password_sign_in_can_be_turned_off_by_an_sso_admin() {
         .call(
             "PUT",
             "/api/users/admin",
-            Some(json!({ "role": "admin", "password": "another-password-1" })),
+            Some(json!({ "permissions": ["cluster_admin", "user_admin", "zone_admin"], "password": "another-password-1" })),
             Some(&sso_admin),
             "192.0.2.1",
         )
@@ -480,7 +511,7 @@ async fn password_sign_in_can_be_turned_off_by_an_sso_admin() {
         .call(
             "POST",
             "/api/users",
-            Some(json!({ "username": "maria", "password": "maria-password-1", "role": "viewer" })),
+            Some(json!({ "username": "maria", "password": "maria-password-1", "permissions": ["cluster_viewer"] })),
             Some(&sso_admin),
             "192.0.2.1",
         )
@@ -575,7 +606,7 @@ async fn viewers_cant_see_the_sso_settings() {
         .call(
             "POST",
             "/api/users",
-            Some(json!({ "username": "maria", "password": "maria-password-1", "role": "viewer" })),
+            Some(json!({ "username": "maria", "password": "maria-password-1", "permissions": ["cluster_viewer"] })),
             Some(&admin),
             "192.0.2.1",
         )
@@ -590,5 +621,585 @@ async fn viewers_cant_see_the_sso_settings() {
         StatusCode::FORBIDDEN
     );
     let r = h.put_sso(json!({ "enabled": false }), &viewer).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}
+
+// permissions and groups
+
+impl Harness {
+    async fn as_admin(&self, method: &str, path: &str, body: Option<Value>, admin: &str) -> Resp {
+        self.call(method, path, body, Some(admin), "192.0.2.1")
+            .await
+    }
+
+    async fn new_user(&self, admin: &str, name: &str, permissions: Value) -> String {
+        let r = self
+            .as_admin(
+                "POST",
+                "/api/users",
+                Some(json!({ "username": name, "password": format!("{name}-password-1"), "permissions": permissions })),
+                admin,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+        self.login(name, &format!("{name}-password-1"), "192.0.2.1")
+            .await
+            .unwrap()
+    }
+
+    async fn new_zone(&self, admin: &str, name: &str) -> String {
+        let r = self
+            .as_admin("POST", "/api/zones", Some(json!({ "name": name })), admin)
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+        r.json["id"].as_str().unwrap().to_string()
+    }
+
+    async fn bearer(&self, method: &str, path: &str, body: Option<Value>, token: &str) -> Resp {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let req = match body {
+            Some(b) => req
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(b.to_string()))
+                .unwrap(),
+            None => req.body(Body::empty()).unwrap(),
+        };
+        self.send(req).await
+    }
+}
+
+fn zone_names(r: &Resp) -> Vec<String> {
+    r.json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn groups_grant_zone_levels() {
+    let h = harness();
+    let admin = h.admin().await;
+    let shop = h.new_zone(&admin, "shop.example").await;
+    let blog = h.new_zone(&admin, "blog.example").await;
+    let hidden = h.new_zone(&admin, "hidden.example").await;
+    let eve = h.new_user(&admin, "eve", json!([])).await;
+
+    assert_eq!(h.me(&eve).await.json["permissions"], json!([]));
+    let r = h.get("/api/zones", Some(&eve)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(zone_names(&r).is_empty());
+    assert_eq!(
+        h.get("/api/nodes", Some(&eve)).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    let r = h
+        .as_admin(
+            "POST",
+            "/api/groups",
+            Some(json!({
+                "name": "Web team",
+                "zones": { shop.clone(): "edit", blog.clone(): "view" },
+                "users": ["eve"],
+            })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    let group = r.json["id"].as_str().unwrap().to_string();
+
+    assert_eq!(
+        h.me(&eve).await.json["zones"],
+        json!({ shop.clone(): "edit", blog.clone(): "view" })
+    );
+    let mut names = zone_names(&h.get("/api/zones", Some(&eve)).await);
+    names.sort();
+    assert_eq!(names, ["blog.example", "shop.example"]);
+
+    let record = json!({ "name": "www", "type": "A", "content": "192.0.2.10" });
+    let r = h
+        .call(
+            "POST",
+            &format!("/api/zones/{shop}/records"),
+            Some(record.clone()),
+            Some(&eve),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    let r = h
+        .call(
+            "POST",
+            &format!("/api/zones/{blog}/records"),
+            Some(record.clone()),
+            Some(&eve),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        h.get(&format!("/api/zones/{blog}"), Some(&eve))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        h.get(&format!("/api/zones/{hidden}"), Some(&eve))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let r = h
+        .call(
+            "POST",
+            &format!("/api/zones/{hidden}/records"),
+            Some(record),
+            Some(&eve),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = h
+        .call(
+            "PATCH",
+            &format!("/api/zones/{shop}"),
+            Some(json!({ "comment": "x" })),
+            Some(&eve),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = h
+        .call(
+            "DELETE",
+            &format!("/api/zones/{shop}"),
+            None,
+            Some(&eve),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = h
+        .call(
+            "POST",
+            "/api/zones",
+            Some(json!({ "name": "new.example" })),
+            Some(&eve),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        h.get("/api/groups", Some(&eve)).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    let r = h
+        .as_admin("DELETE", &format!("/api/zones/{blog}"), None, &admin)
+        .await;
+    assert!(r.status.is_success(), "{}", r.json);
+    let groups = h.get("/api/groups", Some(&admin)).await.json;
+    assert_eq!(groups[0]["zones"], json!({ shop.clone(): "edit" }));
+
+    let r = h
+        .as_admin(
+            "PUT",
+            &format!("/api/groups/{group}"),
+            Some(json!({ "name": "Web team", "zones": { shop.clone(): "manage" }, "users": [] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    assert!(zone_names(&h.get("/api/zones", Some(&eve)).await).is_empty());
+
+    let r = h
+        .as_admin(
+            "PUT",
+            "/api/users/eve",
+            Some(json!({ "groups": [group.clone()] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.json);
+    let r = h
+        .call(
+            "PATCH",
+            &format!("/api/zones/{shop}"),
+            Some(json!({ "comment": "x" })),
+            Some(&eve),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+
+    let r = h
+        .as_admin("DELETE", &format!("/api/groups/{group}"), None, &admin)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert!(zone_names(&h.get("/api/zones", Some(&eve)).await).is_empty());
+    let users = h.get("/api/users", Some(&admin)).await.json;
+    let eve_row = users
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "eve")
+        .unwrap();
+    assert_eq!(eve_row["groups"], json!([]));
+}
+
+#[tokio::test]
+async fn global_permissions_split_the_cluster() {
+    let h = harness();
+    let admin = h.admin().await;
+    let zone = h.new_zone(&admin, "corp.example").await;
+
+    let viewer = h.new_user(&admin, "vic", json!(["cluster_viewer"])).await;
+    assert_eq!(
+        h.get("/api/nodes", Some(&viewer)).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        zone_names(&h.get("/api/zones", Some(&viewer)).await),
+        ["corp.example"]
+    );
+    let r = h
+        .call(
+            "POST",
+            &format!("/api/zones/{zone}/records"),
+            Some(json!({ "name": "a", "type": "A", "content": "192.0.2.1" })),
+            Some(&viewer),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        h.get("/api/users", Some(&viewer)).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    let zones = h.new_user(&admin, "zed", json!(["zone_admin"])).await;
+    assert!(!h.new_zone(&zones, "new.example").await.is_empty());
+    assert_eq!(
+        h.get("/api/nodes", Some(&zones)).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    let users = h.new_user(&admin, "uma", json!(["user_admin"])).await;
+    assert_eq!(
+        h.get("/api/users", Some(&users)).await.status,
+        StatusCode::OK
+    );
+    assert!(zone_names(&h.get("/api/zones", Some(&users)).await).is_empty());
+    let r = h.get("/api/groups", Some(&users)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = h.get("/api/groups/zones", Some(&users)).await;
+    assert_eq!(r.json[0]["name"], "corp.example");
+    assert_eq!(r.json.as_array().unwrap().len(), 2);
+    assert_eq!(
+        h.get("/api/groups/zones", Some(&viewer)).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    let r = h
+        .as_admin(
+            "PUT",
+            "/api/users/admin",
+            Some(json!({ "permissions": ["cluster_viewer"] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.json);
+}
+
+#[tokio::test]
+async fn tokens_get_permissions_and_groups() {
+    let h = harness();
+    let admin = h.admin().await;
+    let zone = h.new_zone(&admin, "api.example").await;
+    let r = h
+        .as_admin(
+            "POST",
+            "/api/tokens",
+            Some(json!({ "name": "ci", "permissions": [] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    let id = r.json["id"].as_str().unwrap().to_string();
+    let token = r.json["token"].as_str().unwrap().to_string();
+    assert!(zone_names(&h.bearer("GET", "/api/zones", None, &token).await).is_empty());
+
+    let r = h
+        .as_admin(
+            "POST",
+            "/api/groups",
+            Some(json!({ "name": "Automation", "zones": { zone.clone(): "edit" }, "tokens": [id.clone()] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    let group = r.json["id"].as_str().unwrap().to_string();
+    let r = h
+        .bearer(
+            "POST",
+            &format!("/api/zones/{zone}/records"),
+            Some(json!({ "name": "a", "type": "A", "content": "192.0.2.1" })),
+            &token,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+
+    let r = h
+        .as_admin(
+            "PUT",
+            &format!("/api/tokens/{id}"),
+            Some(json!({ "permissions": ["cluster_viewer"], "groups": [] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    assert_eq!(r.json["permissions"], json!(["cluster_viewer"]));
+    assert_eq!(
+        h.bearer("GET", "/api/nodes", None, &token).await.status,
+        StatusCode::OK
+    );
+    let r = h
+        .bearer(
+            "POST",
+            &format!("/api/zones/{zone}/records"),
+            Some(json!({ "name": "b", "type": "A", "content": "192.0.2.2" })),
+            &token,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let groups = h.get("/api/groups", Some(&admin)).await.json;
+    assert_eq!(groups[0]["tokens"], json!([]));
+
+    let r = h
+        .as_admin(
+            "PUT",
+            "/api/tokens/nope",
+            Some(json!({ "permissions": [], "groups": [group] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn sso_groups_put_people_in_groups() {
+    let h = harness();
+    let admin = h.admin().await;
+    let idp = MockIdp::start("warrendns", CLIENT_SECRET).await;
+    let zone = h.new_zone(&admin, "team.example").await;
+    let r = h
+        .as_admin(
+            "POST",
+            "/api/groups",
+            Some(json!({ "name": "Team", "sso_groups": ["team-dns"], "zones": { zone.clone(): "manage" } })),
+            &admin,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    assert_eq!(
+        h.put_sso(sso_settings(&idp), &admin).await.status,
+        StatusCode::OK
+    );
+
+    let c = h.sso_login(&idp, "tina", &["team-dns"]).await.unwrap();
+    let me = h.me(&c).await.json;
+    assert_eq!(me["permissions"], json!([]));
+    assert_eq!(me["zones"], json!({ zone.clone(): "manage" }));
+
+    let mut old = sso_settings(&idp);
+    old.as_object_mut().unwrap().remove("permission_groups");
+    old["admin_groups"] = json!(["dns-admins"]);
+    old["viewer_groups"] = json!(["it-staff"]);
+    let r = h.put_sso(old, &admin).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    assert_eq!(
+        r.json["permission_groups"]["cluster_admin"],
+        json!(["dns-admins"])
+    );
+    assert_eq!(
+        r.json["permission_groups"]["cluster_viewer"],
+        json!(["it-staff"])
+    );
+}
+
+// own account
+
+fn cookie_of(r: &Resp) -> String {
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+    set.split(';')
+        .next()
+        .unwrap()
+        .trim_start_matches(&format!("{COOKIE}="))
+        .to_string()
+}
+
+#[tokio::test]
+async fn users_change_their_own_password() {
+    let h = harness();
+    let admin = h.admin().await;
+    let zone = h.new_zone(&admin, "own.example").await;
+    let r = h
+        .as_admin(
+            "POST",
+            "/api/groups",
+            Some(json!({ "name": "Own", "zones": { zone.clone(): "view" } })),
+            &admin,
+        )
+        .await;
+    let group = r.json["id"].as_str().unwrap().to_string();
+    let lena = h.new_user(&admin, "lena", json!([])).await;
+    h.as_admin(
+        "PUT",
+        "/api/users/lena",
+        Some(json!({ "groups": [group] })),
+        &admin,
+    )
+    .await;
+    let other = h
+        .login("lena", "lena-password-1", "192.0.2.9")
+        .await
+        .unwrap();
+
+    let r = h.get("/api/auth/account", Some(&lena)).await;
+    assert_eq!(r.json["name"], "lena");
+    assert_eq!(r.json["via"], "local");
+    assert_eq!(r.json["can_change_password"], true);
+    assert!(r.json["created_at"].is_string());
+    assert_eq!(r.json["groups"][0]["name"], "Own");
+    assert_eq!(
+        r.json["groups"][0]["zones"],
+        json!([{ "id": zone, "name": "own.example", "level": "view" }])
+    );
+
+    let change =
+        |current: &str, new: &str| json!({ "current_password": current, "new_password": new });
+    let r = h
+        .call(
+            "PUT",
+            "/api/auth/password",
+            Some(change("nope-nope-nope", "lena-password-2")),
+            Some(&lena),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(
+        error_of(&r).contains("current password is wrong"),
+        "{}",
+        r.json
+    );
+    let r = h
+        .call(
+            "PUT",
+            "/api/auth/password",
+            Some(change("lena-password-1", "short")),
+            Some(&lena),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = h
+        .call(
+            "PUT",
+            "/api/auth/password",
+            Some(change("lena-password-1", "lena-password-1")),
+            Some(&lena),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    let r = h
+        .call(
+            "PUT",
+            "/api/auth/password",
+            Some(change("lena-password-1", "lena-password-2")),
+            Some(&lena),
+            "192.0.2.1",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.json);
+    let fresh = cookie_of(&r);
+    assert_eq!(h.me(&fresh).await.status, StatusCode::OK);
+    assert_eq!(h.me(&lena).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(h.me(&other).await.status, StatusCode::UNAUTHORIZED);
+    assert!(
+        h.login("lena", "lena-password-1", "192.0.2.1")
+            .await
+            .is_err()
+    );
+    assert!(
+        h.login("lena", "lena-password-2", "192.0.2.1")
+            .await
+            .is_ok()
+    );
+    let audit = h.get("/api/audit?limit=50", Some(&admin)).await.json;
+    assert!(
+        audit
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["user"] == "lena" && e["after"]["password_changed"] == true),
+        "{audit}"
+    );
+
+    let (_, token) = h
+        .app
+        .auth
+        .create_token("ci", &crate::perms::admin_set(), &[])
+        .unwrap();
+    let r = h
+        .bearer(
+            "PUT",
+            "/api/auth/password",
+            Some(change("a", "bbbbbbbbbbbb")),
+            &token,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn sso_users_see_their_groups_but_have_no_password() {
+    let h = harness();
+    let admin = h.admin().await;
+    let idp = MockIdp::start("warrendns", CLIENT_SECRET).await;
+    let zone = h.new_zone(&admin, "sso.example").await;
+    h.as_admin(
+        "POST",
+        "/api/groups",
+        Some(json!({ "name": "Team", "sso_groups": ["team-dns"], "zones": { zone.clone(): "edit" } })),
+        &admin,
+    )
+    .await;
+    assert_eq!(
+        h.put_sso(sso_settings(&idp), &admin).await.status,
+        StatusCode::OK
+    );
+    let c = h.sso_login(&idp, "tina", &["team-dns"]).await.unwrap();
+    let r = h.get("/api/auth/account", Some(&c)).await;
+    assert_eq!(r.json["via"], "oidc");
+    assert_eq!(r.json["can_change_password"], false);
+    assert_eq!(r.json["sso_groups"], json!(["team-dns"]));
+    assert_eq!(r.json["groups"][0]["zones"][0]["level"], "edit");
+    let r = h
+        .call(
+            "PUT",
+            "/api/auth/password",
+            Some(json!({ "current_password": "x", "new_password": "yyyyyyyyyyyy" })),
+            Some(&c),
+            "192.0.2.1",
+        )
+        .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 }

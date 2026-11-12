@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pencil, Plus, Trash } from 'lucide-react';
 import { api } from '../api';
-import { Card, Confirm, Empty, FormError, LoadState, Modal, errMsg, toggleClass, toggleInputClass, toggleTrackClass, useIsAdmin, useLoad, useToast } from './ui';
+import { Card, Confirm, Empty, FormError, LoadState, Modal, errMsg, toggleClass, toggleInputClass, toggleTrackClass, useCan, useLoad, useToast } from './ui';
 
 export interface Column<T> {
   label: string;
@@ -37,7 +37,7 @@ export function CrudCard<T extends { id: string }>({
   toggle?: { get: (t: T) => boolean; set: (t: T, v: boolean) => T };
 }) {
   const { data, error: loadError, reload } = useLoad(() => api.get<T[]>(path), [path]);
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const [editing, setEditing] = useState<T | null>(null);
   const [deleting, setDeleting] = useState<T | null>(null);

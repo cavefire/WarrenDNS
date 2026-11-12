@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Globe, Plus, RotateCcw, Search } from 'lucide-react';
-import { api, timeAgo, type Zone, type ZoneMode, type ZoneSummary } from '../api';
-import { Empty, Field, FormError, LoadState, Modal, PageHead, errMsg, tabClass, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { api, timeAgo, zoneLevel, type Zone, type ZoneMode, type ZoneSummary } from '../api';
+import { Empty, Field, FormError, LoadState, Modal, PageHead, errMsg, tabClass, useCan, useLoad, useSession, useToast, ZoneLevelBadge } from '../components/ui';
 
 // 192.168.1.0/24 -> 1.168.192.in-addr.arpa
 export function reverseZoneFor(cidr: string): string | null {
@@ -145,7 +145,8 @@ export default function Zones() {
   const { data, error, reload } = useLoad(() => api.get<ZoneSummary[]>('/api/zones'));
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
-  const admin = useIsAdmin();
+  const admin = useCan('zone_admin');
+  const { me } = useSession();
   const list = data?.filter((z) => z.name.includes(q.toLowerCase()));
 
   return (
@@ -172,8 +173,9 @@ export default function Zones() {
         {!list ? (
           <LoadState error={error} retry={reload} what='the zones' />
         ) : list.length === 0 ? (
-          <Empty icon={<Globe />} title={data?.length ? 'No matching zones' : 'No zones yet'}>
-            {!data?.length && (
+          <Empty icon={<Globe />} title={data?.length ? 'No matching zones' : admin ? 'No zones yet' : 'No zones for you yet'}>
+            {!data?.length && !admin && <p>Zones are shared through groups. A user admin can add you to one.</p>}
+            {!data?.length && admin && (
               <p>
                 Add a zone such as <code>home.lan</code> to start creating records.
               </p>
@@ -201,6 +203,7 @@ export default function Zones() {
                 </div>
               </div>
               <span className='flex gap-1.5 max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-11'>
+                {zoneLevel(me, z.id) !== 'manage' && <ZoneLevelBadge level={zoneLevel(me, z.id) ?? 'view'} />}
                 {z.mode === 'override' && (
                   <span className='badge info' title='Only its records are answered here, everything else upstream'>
                     Override

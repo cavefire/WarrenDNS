@@ -15,12 +15,15 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::auth::{Auth, Caller, Role};
+use std::collections::BTreeSet;
+
+use crate::auth::{Auth, Caller, Group};
 use crate::cluster::Registry;
 use crate::dns::Engine;
 use crate::model::{
     self, Blocklist, ClientRule, Forwarder, Record, Rule, Settings, State, Upstream, Zone,
 };
+use crate::perms::{Permission, ZoneLevel};
 use crate::store::Store;
 use crate::telemetry::LogFilter;
 
@@ -142,20 +145,49 @@ fn csrf_check(headers: &HeaderMap) -> Result<(), ApiError> {
     Ok(())
 }
 
-pub struct Admin(Caller);
+// Extractors that let a handler run only with one of the global permissions
+macro_rules! needs_permission {
+    ($($name:ident),*) => {$(
+        pub struct $name(pub Caller);
 
-impl FromRequestParts<App> for Admin {
-    type Rejection = ApiError;
+        impl FromRequestParts<App> for $name {
+            type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self, Self::Rejection> {
-        let c = Caller::from_request_parts(parts, app).await?;
-        if c.role != Role::Admin {
-            return Err(ApiError(
-                StatusCode::FORBIDDEN,
-                "read-only access: this action needs the admin role".into(),
-            ));
+            async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self, Self::Rejection> {
+                let c = Caller::from_request_parts(parts, app).await?;
+                if !c.has(Permission::$name) {
+                    return Err(forbidden(Permission::$name));
+                }
+                Ok($name(c))
+            }
         }
-        Ok(Admin(c))
+    )*};
+}
+
+needs_permission!(ClusterAdmin, ClusterViewer, UserAdmin, ZoneAdmin);
+
+fn forbidden(p: Permission) -> ApiError {
+    ApiError(
+        StatusCode::FORBIDDEN,
+        format!("this needs the {} permission", p.label()),
+    )
+}
+
+// groups keep no permissions on zones that are gone
+fn prune_group_zones(app: &App) {
+    let ids = app.store.get().zones.iter().map(|z| z.id.clone()).collect();
+    app.auth.prune_zones(&ids);
+}
+
+// a zone the caller can't see doesn't exist for them
+fn zone_access(c: &Caller, id: &str, need: ZoneLevel) -> ApiResult<()> {
+    match c.perms.zone(id) {
+        None => Err(not_found("zone")),
+        Some(l) if l < need => Err(ApiError(
+            StatusCode::FORBIDDEN,
+            format!("this needs the {} permission on the zone", need.label()),
+        )),
+        Some(_) => Ok(()),
     }
 }
 
@@ -186,6 +218,8 @@ pub fn router(app: App) -> Router {
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/me", get(me))
+        .route("/api/auth/account", get(account))
+        .route("/api/auth/password", put(change_own_password))
         .route("/api/auth/oidc", get(get_oidc).put(put_oidc))
         .route("/api/auth/oidc/login", get(oidc_login))
         .route("/api/auth/oidc/callback", get(oidc_callback))
@@ -279,9 +313,12 @@ pub fn router(app: App) -> Router {
         .route("/api/backup", get(backup))
         .route("/api/restore", post(restore))
         .route("/api/tokens", get(list_tokens).post(create_token))
-        .route("/api/tokens/{id}", delete(delete_token))
+        .route("/api/tokens/{id}", put(update_token).delete(delete_token))
         .route("/api/users", get(list_users).post(create_user))
         .route("/api/users/{name}", put(update_user).delete(delete_user))
+        .route("/api/groups", get(list_groups).post(create_group))
+        .route("/api/groups/zones", get(group_zone_choices))
+        .route("/api/groups/{id}", put(update_group).delete(delete_group))
         .fallback(static_files)
         .layer(axum::middleware::from_fn(json_errors))
         .with_state(app)
@@ -354,7 +391,7 @@ fn oidc_info(app: &App, headers: &HeaderMap, uri: &axum::http::Uri) -> serde_jso
 }
 
 async fn get_oidc(
-    Admin(_c): Admin,
+    UserAdmin(_c): UserAdmin,
     AxState(app): AxState<App>,
     headers: HeaderMap,
     uri: axum::http::Uri,
@@ -363,7 +400,7 @@ async fn get_oidc(
 }
 
 async fn put_oidc(
-    Admin(c): Admin,
+    UserAdmin(c): UserAdmin,
     AxState(app): AxState<App>,
     headers: HeaderMap,
     uri: axum::http::Uri,
@@ -460,7 +497,7 @@ async fn login(
         ));
     };
     app.auth.limiter.succeeded(&keys);
-    let token = app.auth.new_session(caller.clone());
+    let token = app.auth.new_session(&caller);
     let mut resp = Json(&caller).into_response();
     resp.headers_mut()
         .insert(header::SET_COOKIE, session_cookie(&token, 12 * 3600));
@@ -481,6 +518,100 @@ async fn logout(AxState(app): AxState<App>, headers: HeaderMap) -> ApiResult<Res
 
 async fn me(caller: Caller) -> Json<Caller> {
     Json(caller)
+}
+
+// the caller's own details for the account page: groups with zone names
+async fn account(c: Caller, AxState(app): AxState<App>) -> Json<serde_json::Value> {
+    let created_at = (c.via == "local")
+        .then(|| find_user(&app, &c.name).and_then(|u| u.created_at))
+        .flatten();
+    let s = app.store.get();
+    let groups: Vec<_> = app
+        .auth
+        .groups()
+        .into_iter()
+        .filter(|g| match c.via.as_str() {
+            "local" => g.users.contains(&c.name),
+            "oidc" => g.sso_groups.iter().any(|x| c.sso_groups.contains(x)),
+            _ => false,
+        })
+        .map(|g| {
+            let zones: Vec<_> = g
+                .zones
+                .iter()
+                .filter_map(|(id, l)| {
+                    s.zone(id)
+                        .map(|z| json!({ "id": id, "name": z.name, "level": l }))
+                })
+                .collect();
+            json!({ "id": g.id, "name": g.name, "description": g.description, "zones": zones })
+        })
+        .collect();
+    Json(json!({
+        "name": c.name,
+        "via": c.via,
+        "created_at": created_at,
+        "permissions": c.perms.global,
+        "groups": groups,
+        "sso_groups": c.sso_groups,
+        "can_change_password": c.via == "local" && app.auth.local_login_allowed(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct PasswordReq {
+    current_password: String,
+    new_password: String,
+}
+
+async fn change_own_password(
+    c: Caller,
+    AxState(app): AxState<App>,
+    ext: axum::http::Extensions,
+    Json(req): Json<PasswordReq>,
+) -> ApiResult<Response> {
+    if c.via != "local" {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "only local users have a password here, single sign-on users change theirs at the provider".into(),
+        ));
+    }
+    if !app.auth.local_login_allowed() {
+        return Err(local_login_off());
+    }
+    // guessing the current password counts like failed sign-ins
+    let mut keys = vec![crate::login_limit::user_key(&c.name)];
+    keys.extend(client_ip(&ext).map(crate::login_limit::ip_key));
+    if let Err(wait) = app.auth.limiter.check(&keys, std::time::Instant::now()) {
+        return Ok(too_many_attempts(wait));
+    }
+    let auth = app.auth.clone();
+    let name = c.name.clone();
+    let changed = tokio::task::spawn_blocking(move || {
+        auth.change_password(&name, &req.current_password, &req.new_password)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if !changed {
+        app.auth.limiter.failed(&keys, std::time::Instant::now());
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        // not 401: that would sign the browser out
+        return Err(ApiError::bad_request("the current password is wrong"));
+    }
+    app.auth.limiter.succeeded(&keys);
+    app.auth.audit(
+        &c,
+        "update",
+        "user",
+        &c.name,
+        None,
+        Some(json!({ "password_changed": true })),
+    );
+    let token = app.auth.new_session(&c);
+    let mut resp = StatusCode::NO_CONTENT.into_response();
+    resp.headers_mut()
+        .insert(header::SET_COOKIE, session_cookie(&token, 12 * 3600));
+    Ok(resp)
 }
 
 fn login_error(msg: &str) -> Response {
@@ -538,8 +669,12 @@ async fn oidc_callback(
     match res {
         Ok(caller) => {
             app.auth.limiter.succeeded(&keys);
-            tracing::info!("{} signed in via OIDC as {:?}", caller.name, caller.role);
-            let token = app.auth.new_session(caller);
+            tracing::info!(
+                "{} signed in via OIDC with {:?}",
+                caller.name,
+                caller.perms.global
+            );
+            let token = app.auth.new_session(&caller);
             let mut resp = Redirect::to("/").into_response();
             resp.headers_mut()
                 .insert(header::SET_COOKIE, session_cookie(&token, 12 * 3600));
@@ -571,11 +706,12 @@ struct ZoneSummary {
     updated_at: chrono::DateTime<Utc>,
 }
 
-async fn list_zones(_c: Caller, AxState(app): AxState<App>) -> Json<Vec<ZoneSummary>> {
+async fn list_zones(c: Caller, AxState(app): AxState<App>) -> Json<Vec<ZoneSummary>> {
     let s = app.store.get();
     let mut v: Vec<ZoneSummary> = s
         .zones
         .iter()
+        .filter(|z| c.perms.zone(&z.id).is_some())
         .map(|z| ZoneSummary {
             id: z.id.clone(),
             name: z.name.clone(),
@@ -601,7 +737,7 @@ struct NewZone {
 }
 
 async fn create_zone(
-    Admin(c): Admin,
+    ZoneAdmin(c): ZoneAdmin,
     AxState(app): AxState<App>,
     Json(req): Json<NewZone>,
 ) -> ApiResult<Json<Zone>> {
@@ -624,10 +760,11 @@ async fn create_zone(
 }
 
 async fn get_zone(
-    _c: Caller,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Zone>> {
+    zone_access(&c, &id, ZoneLevel::View)?;
     app.store
         .get()
         .zone(&id)
@@ -649,11 +786,12 @@ struct ZonePatch {
 }
 
 async fn update_zone(
-    Admin(c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
     Json(p): Json<ZonePatch>,
 ) -> ApiResult<Json<Zone>> {
+    zone_access(&c, &id, ZoneLevel::Manage)?;
     let ((before, after), _) = update(&app.store, |s| {
         let z = s.zone_mut(&id).ok_or_else(|| not_found("zone"))?;
         let before = z.clone();
@@ -701,10 +839,11 @@ async fn update_zone(
 }
 
 async fn delete_zone(
-    Admin(c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
+    zone_access(&c, &id, ZoneLevel::Manage)?;
     let (z, _) = update(&app.store, |s| {
         let i = s
             .zones
@@ -713,17 +852,19 @@ async fn delete_zone(
             .ok_or_else(|| not_found("zone"))?;
         Ok(s.zones.remove(i))
     })?;
+    prune_group_zones(&app);
     app.auth
         .audit(&c, "delete", "zone", &z.name, to_value(&z), None);
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create_record(
-    Admin(c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
     Json(mut r): Json<Record>,
 ) -> ApiResult<Json<Record>> {
+    zone_access(&c, &id, ZoneLevel::Edit)?;
     r.id = String::new();
     let ((zone, rec), _) = update(&app.store, |s| {
         let z = s.zone_mut(&id).ok_or_else(|| not_found("zone"))?;
@@ -749,11 +890,12 @@ async fn create_record(
 }
 
 async fn update_record(
-    Admin(c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path((id, rid)): Path<(String, String)>,
     Json(mut r): Json<Record>,
 ) -> ApiResult<Json<Record>> {
+    zone_access(&c, &id, ZoneLevel::Edit)?;
     let ((zone, before, after), _) = update(&app.store, |s| {
         let z = s.zone_mut(&id).ok_or_else(|| not_found("zone"))?;
         let zc = z.clone();
@@ -790,10 +932,11 @@ async fn update_record(
 }
 
 async fn delete_record(
-    Admin(c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path((id, rid)): Path<(String, String)>,
 ) -> ApiResult<StatusCode> {
+    zone_access(&c, &id, ZoneLevel::Edit)?;
     let ((zone, r), _) = update(&app.store, |s| {
         let z = s.zone_mut(&id).ok_or_else(|| not_found("zone"))?;
         let i = z
@@ -822,11 +965,12 @@ struct Ids {
 }
 
 async fn bulk_delete_records(
-    Admin(c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
     Json(req): Json<Ids>,
 ) -> ApiResult<Json<serde_json::Value>> {
+    zone_access(&c, &id, ZoneLevel::Edit)?;
     let ((zone, removed), _) = update(&app.store, |s| {
         let z = s.zone_mut(&id).ok_or_else(|| not_found("zone"))?;
         let (removed, kept): (Vec<Record>, Vec<Record>) =
@@ -911,10 +1055,11 @@ pub fn zone_file(z: &Zone, default_ttl: u32) -> String {
 }
 
 async fn export_zone(
-    _c: Caller,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
+    zone_access(&c, &id, ZoneLevel::View)?;
     let s = app.store.get();
     let z = s.zone(&id).ok_or_else(|| not_found("zone"))?;
     let text = zone_file(z, s.settings.default_ttl);
@@ -1065,11 +1210,12 @@ struct FetchReq {
 }
 
 async fn fetch_zone(
-    Admin(_c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
     Json(req): Json<FetchReq>,
 ) -> ApiResult<Json<serde_json::Value>> {
+    zone_access(&c, &id, ZoneLevel::Edit)?;
     use crate::dns::transfer;
     let zone = app
         .store
@@ -1164,11 +1310,12 @@ struct BatchReq {
 }
 
 async fn add_record_batch(
-    Admin(c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
     Json(req): Json<BatchReq>,
 ) -> ApiResult<Json<serde_json::Value>> {
+    zone_access(&c, &id, ZoneLevel::Edit)?;
     if req.records.len() > 50_000 {
         return Err(ApiError(StatusCode::BAD_REQUEST, "too many records".into()));
     }
@@ -1216,12 +1363,13 @@ fn zone_file_body(headers: &HeaderMap, body: &[u8]) -> ApiResult<String> {
 }
 
 async fn import_zone(
-    Admin(c): Admin,
+    c: Caller,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> ApiResult<Json<serde_json::Value>> {
+    zone_access(&c, &id, ZoneLevel::Edit)?;
     let body = zone_file_body(&headers, &body)?;
     let zone = app
         .store
@@ -1283,12 +1431,15 @@ item!(ClientRule, "client rule", client_rules, |x| format!(
     x.name, x.matches
 ));
 
-async fn list_items<T: Item>(_c: Caller, AxState(app): AxState<App>) -> Json<Vec<T>> {
+async fn list_items<T: Item>(
+    ClusterViewer(_c): ClusterViewer,
+    AxState(app): AxState<App>,
+) -> Json<Vec<T>> {
     Json(T::all(&app.store.get()).clone())
 }
 
 async fn create_item<T: Item>(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(mut item): Json<T>,
 ) -> ApiResult<Json<T>> {
@@ -1315,7 +1466,7 @@ async fn create_item<T: Item>(
 }
 
 async fn update_item<T: Item>(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
     Json(patch): Json<serde_json::Value>,
@@ -1346,7 +1497,7 @@ async fn update_item<T: Item>(
 }
 
 async fn delete_item<T: Item>(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
@@ -1369,12 +1520,15 @@ async fn delete_item<T: Item>(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn get_settings(_c: Caller, AxState(app): AxState<App>) -> Json<Settings> {
+async fn get_settings(
+    ClusterViewer(_c): ClusterViewer,
+    AxState(app): AxState<App>,
+) -> Json<Settings> {
     Json(app.store.get().settings.clone())
 }
 
 async fn put_settings(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(patch): Json<serde_json::Value>,
 ) -> ApiResult<Json<Settings>> {
@@ -1401,7 +1555,10 @@ async fn put_settings(
     Ok(Json(st.settings.clone()))
 }
 
-async fn get_telemetry(_c: Caller, AxState(app): AxState<App>) -> Json<serde_json::Value> {
+async fn get_telemetry(
+    ClusterViewer(_c): ClusterViewer,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
     let a = &app.analytics;
     Json(json!({
         "setting": app.store.get().settings.telemetry,
@@ -1415,7 +1572,10 @@ async fn get_telemetry(_c: Caller, AxState(app): AxState<App>) -> Json<serde_jso
 
 // DoT
 
-async fn get_dot(_c: Caller, AxState(app): AxState<App>) -> Json<serde_json::Value> {
+async fn get_dot(
+    ClusterViewer(_c): ClusterViewer,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
     let s = app.store.get();
     Json(json!({
         "listen": app.dot_listen.iter().map(|a| a.to_string()).collect::<Vec<_>>(),
@@ -1490,7 +1650,7 @@ struct WebCertUpdate {
 }
 
 async fn put_tls_web(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(u): Json<WebCertUpdate>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -1508,10 +1668,13 @@ async fn put_tls_web(
         Some(before),
         Some(json!({ "enabled": st.settings.web_certificate, "url": st.settings.web_url })),
     );
-    Ok(get_dot(c, AxState(app)).await)
+    Ok(get_dot(ClusterViewer(c), AxState(app)).await)
 }
 
-async fn get_listeners(_c: Caller, AxState(app): AxState<App>) -> Json<serde_json::Value> {
+async fn get_listeners(
+    ClusterViewer(_c): ClusterViewer,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
     Json(json!({
         "default": app.store.get().settings.listeners,
         "hosts": host_listeners(&app),
@@ -1526,7 +1689,7 @@ struct ListenerUpdate {
 }
 
 async fn put_listeners(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(u): Json<ListenerUpdate>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -1545,7 +1708,7 @@ async fn put_listeners(
         Some(before),
         Some(after),
     );
-    Ok(get_listeners(c, AxState(app)).await)
+    Ok(get_listeners(ClusterViewer(c), AxState(app)).await)
 }
 
 #[derive(Deserialize)]
@@ -1557,7 +1720,7 @@ struct NamesUpdate {
 }
 
 async fn put_tls_names(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(u): Json<NamesUpdate>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -1584,7 +1747,7 @@ async fn put_tls_names(
         before,
         after,
     );
-    Ok(get_dot(c, AxState(app)).await)
+    Ok(get_dot(ClusterViewer(c), AxState(app)).await)
 }
 
 fn known_host(app: &App, host: &str) -> ApiResult<()> {
@@ -1596,7 +1759,7 @@ fn known_host(app: &App, host: &str) -> ApiResult<()> {
 }
 
 async fn get_csr(
-    Admin(_c): Admin,
+    ClusterAdmin(_c): ClusterAdmin,
     AxState(app): AxState<App>,
     Path(host): Path<String>,
 ) -> ApiResult<Response> {
@@ -1626,7 +1789,7 @@ struct ChainUpload {
 }
 
 async fn upload_certificate(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Path(host): Path<String>,
     Json(u): Json<ChainUpload>,
@@ -1647,7 +1810,7 @@ async fn upload_certificate(
 }
 
 async fn delete_certificate(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Path(host): Path<String>,
 ) -> ApiResult<StatusCode> {
@@ -1668,7 +1831,7 @@ async fn delete_certificate(
 }
 
 async fn delete_legacy_certificate(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
 ) -> ApiResult<StatusCode> {
     let before = app.store.get().settings.tls_certificate.clone();
@@ -1688,7 +1851,7 @@ async fn delete_legacy_certificate(
 }
 
 async fn configure_acme(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(u): Json<crate::acme::ConfigUpdate>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -1699,7 +1862,7 @@ async fn configure_acme(
 }
 
 async fn disable_acme(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
 ) -> ApiResult<Json<serde_json::Value>> {
     app.acme.disable()?;
@@ -1720,7 +1883,7 @@ struct RenewQuery {
 }
 
 async fn renew_acme(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Query(q): Query<RenewQuery>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -1742,7 +1905,7 @@ struct Pause {
 }
 
 async fn pause_blocking(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(p): Json<Pause>,
 ) -> ApiResult<Json<Settings>> {
@@ -1760,7 +1923,10 @@ async fn pause_blocking(
     Ok(Json(st.settings.clone()))
 }
 
-async fn refresh_blocklists(Admin(c): Admin, AxState(app): AxState<App>) -> StatusCode {
+async fn refresh_blocklists(
+    ClusterAdmin(c): ClusterAdmin,
+    AxState(app): AxState<App>,
+) -> StatusCode {
     app.engine.blocker.refresh();
     app.auth
         .audit(&c, "refresh", "blocklist", "all lists", None, None);
@@ -1768,14 +1934,14 @@ async fn refresh_blocklists(Admin(c): Admin, AxState(app): AxState<App>) -> Stat
 }
 
 async fn blocklist_status(
-    _c: Caller,
+    ClusterViewer(_c): ClusterViewer,
     AxState(app): AxState<App>,
 ) -> Json<Vec<crate::blocking::ListStatus>> {
     Json(app.engine.blocker.status())
 }
 
 async fn querylog(
-    _c: Caller,
+    ClusterViewer(_c): ClusterViewer,
     AxState(app): AxState<App>,
     Query(mut f): Query<LogFilter>,
 ) -> Json<serde_json::Value> {
@@ -1808,7 +1974,7 @@ struct StatsQuery {
 }
 
 async fn stats(
-    _c: Caller,
+    ClusterViewer(_c): ClusterViewer,
     AxState(app): AxState<App>,
     Query(q): Query<StatsQuery>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -1862,7 +2028,7 @@ struct LookupReq {
 }
 
 async fn lookup(
-    _c: Caller,
+    ClusterViewer(_c): ClusterViewer,
     AxState(app): AxState<App>,
     Json(req): Json<LookupReq>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -1905,7 +2071,10 @@ async fn setup_status() -> Json<serde_json::Value> {
     Json(json!({ "setup": false, "role": "controller" }))
 }
 
-async fn nodes(c: Caller, AxState(app): AxState<App>) -> Json<serde_json::Value> {
+async fn nodes(
+    ClusterViewer(c): ClusterViewer,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
     let version = app.store.get().version;
     let now = Utc::now();
     let members = app.members.members();
@@ -1953,7 +2122,7 @@ async fn nodes(c: Caller, AxState(app): AxState<App>) -> Json<serde_json::Value>
         "target_version": update_target(&app),
         "nodes": nodes,
         "pending": app.members.pending(),
-        "join_token_source": (c.role == Role::Admin).then_some(&app.join_token_source),
+        "join_token_source": c.has(Permission::ClusterAdmin).then_some(&app.join_token_source),
     }))
 }
 
@@ -1975,11 +2144,17 @@ fn update_json(app: &App, check: crate::update::Check) -> serde_json::Value {
     })
 }
 
-async fn update_info(_c: Caller, AxState(app): AxState<App>) -> Json<serde_json::Value> {
+async fn update_info(
+    ClusterViewer(_c): ClusterViewer,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
     Json(update_json(&app, app.updater.check()))
 }
 
-async fn check_update(_c: Admin, AxState(app): AxState<App>) -> Json<serde_json::Value> {
+async fn check_update(
+    ClusterAdmin(_c): ClusterAdmin,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
     let check = app.updater.check_now().await;
     Json(update_json(&app, check))
 }
@@ -1990,7 +2165,7 @@ struct UpdateReq {
 }
 
 async fn start_update(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(req): Json<UpdateReq>,
 ) -> ApiResult<StatusCode> {
@@ -2042,7 +2217,7 @@ async fn start_update(
 }
 
 async fn remove_node(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Path(name): Path<String>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -2106,7 +2281,7 @@ fn forget_certificates(c: &Caller, app: &App, name: &str) -> (Vec<serde_json::Va
 }
 
 async fn get_join(
-    _c: Caller,
+    ClusterViewer(_c): ClusterViewer,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -2169,7 +2344,7 @@ fn decide_join(
 }
 
 async fn approve_join(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -2177,7 +2352,7 @@ async fn approve_join(
 }
 
 async fn reject_join(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<serde_json::Value>> {
@@ -2191,17 +2366,21 @@ struct AuditQuery {
 }
 
 async fn audit(
-    _c: Caller,
+    c: Caller,
     AxState(app): AxState<App>,
     Query(q): Query<AuditQuery>,
-) -> Json<Vec<crate::auth::AuditEntry>> {
-    Json(app.auth.audit_log(
+) -> ApiResult<Json<Vec<crate::auth::AuditEntry>>> {
+    // changes to users and groups are in it too
+    if !c.has(Permission::ClusterViewer) && !c.has(Permission::UserAdmin) {
+        return Err(forbidden(Permission::ClusterViewer));
+    }
+    Ok(Json(app.auth.audit_log(
         q.limit.unwrap_or(200).min(5000),
         q.object.as_deref().filter(|s| !s.is_empty()),
-    ))
+    )))
 }
 
-async fn backup(Admin(c): Admin, AxState(app): AxState<App>) -> Response {
+async fn backup(ClusterAdmin(c): ClusterAdmin, AxState(app): AxState<App>) -> Response {
     let s = app.store.get();
     app.auth.audit(
         &c,
@@ -2228,16 +2407,20 @@ async fn backup(Admin(c): Admin, AxState(app): AxState<App>) -> Response {
 }
 
 async fn restore(
-    Admin(c): Admin,
+    ClusterAdmin(c): ClusterAdmin,
     AxState(app): AxState<App>,
     Json(mut s): Json<State>,
 ) -> ApiResult<Json<serde_json::Value>> {
+    if !c.has(Permission::ZoneAdmin) {
+        return Err(forbidden(Permission::ZoneAdmin));
+    }
     let before = app.store.get().version;
     // Cert isn't in backups, keep the live one
     let live = app.store.get();
     s.settings.tls_certificate = live.settings.tls_certificate.clone();
     s.settings.tls_certificates = live.settings.tls_certificates.clone();
     let st = app.store.replace(s, false)?;
+    prune_group_zones(&app);
     app.auth.audit(
         &c,
         "restore",
@@ -2249,108 +2432,163 @@ async fn restore(
     Ok(Json(json!({ "version": st.version })))
 }
 
-async fn list_tokens(Admin(_c): Admin, AxState(app): AxState<App>) -> Json<serde_json::Value> {
-    let t: Vec<serde_json::Value> =
-        app.auth.tokens().into_iter().map(|t| json!({ "id": t.id, "name": t.name, "role": t.role, "created_at": t.created_at, "last_used": t.last_used })).collect();
-    Json(json!(t))
+fn token_json(t: &crate::auth::ApiToken) -> serde_json::Value {
+    json!({
+        "id": t.id,
+        "name": t.name,
+        "permissions": t.permissions,
+        "groups": t.groups,
+        "created_at": t.created_at,
+        "last_used": t.last_used,
+    })
+}
+
+async fn list_tokens(
+    UserAdmin(_c): UserAdmin,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
+    Json(json!(
+        app.auth.tokens().iter().map(token_json).collect::<Vec<_>>()
+    ))
 }
 
 #[derive(Deserialize)]
-struct NewToken {
+struct TokenReq {
+    #[serde(default)]
     name: String,
-    role: Role,
+    #[serde(default)]
+    permissions: BTreeSet<Permission>,
+    #[serde(default)]
+    groups: Vec<String>,
 }
 
 async fn create_token(
-    Admin(c): Admin,
+    UserAdmin(c): UserAdmin,
     AxState(app): AxState<App>,
-    Json(req): Json<NewToken>,
+    Json(req): Json<TokenReq>,
 ) -> ApiResult<Json<serde_json::Value>> {
     if req.name.trim().is_empty() {
         return Err("name required".to_string().into());
     }
-    let (t, secret) = app.auth.create_token(&req.name, req.role)?;
+    let (t, secret) = app
+        .auth
+        .create_token(&req.name, &req.permissions, &req.groups)?;
     app.auth.audit(
         &c,
         "create",
         "token",
         &t.name,
         None,
-        Some(json!({ "role": t.role })),
+        Some(json!({ "permissions": t.permissions, "groups": t.groups })),
     );
-    Ok(Json(
-        json!({ "id": t.id, "name": t.name, "role": t.role, "token": secret }),
-    ))
+    let mut out = token_json(&t);
+    out["token"] = json!(secret);
+    Ok(Json(out))
+}
+
+async fn update_token(
+    UserAdmin(c): UserAdmin,
+    AxState(app): AxState<App>,
+    Path(id): Path<String>,
+    Json(req): Json<TokenReq>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let before = app
+        .auth
+        .tokens()
+        .into_iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| not_found("token"))?;
+    app.auth.update_token(&id, &req.permissions, &req.groups)?;
+    let after = app
+        .auth
+        .tokens()
+        .into_iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| not_found("token"))?;
+    app.auth.audit(
+        &c,
+        "update",
+        "token",
+        &after.name,
+        Some(json!({ "permissions": before.permissions, "groups": before.groups })),
+        Some(json!({ "permissions": after.permissions, "groups": after.groups })),
+    );
+    Ok(Json(token_json(&after)))
 }
 
 async fn delete_token(
-    Admin(c): Admin,
+    UserAdmin(c): UserAdmin,
     AxState(app): AxState<App>,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
-    if !app.auth.tokens().iter().any(|t| t.id == id) {
+    let Some(t) = app.auth.tokens().into_iter().find(|t| t.id == id) else {
         return Err(not_found("token"));
-    }
+    };
     app.auth.delete_token(&id)?;
-    app.auth.audit(&c, "delete", "token", &id, None, None);
+    app.auth.audit(&c, "delete", "token", &t.name, None, None);
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn list_users(Admin(_c): Admin, AxState(app): AxState<App>) -> Json<serde_json::Value> {
-    Json(json!(
-        app.auth
-            .users()
-            .into_iter()
-            .map(|(u, r, t)| json!({ "username": u, "role": r, "created_at": t }))
-            .collect::<Vec<_>>()
-    ))
+fn find_user(app: &App, name: &str) -> Option<crate::auth::UserInfo> {
+    app.auth.users().into_iter().find(|u| u.username == name)
+}
+
+async fn list_users(
+    UserAdmin(_c): UserAdmin,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
+    Json(json!(app.auth.users()))
 }
 
 #[derive(Deserialize)]
 struct UserReq {
     username: Option<String>,
     password: Option<String>,
-    role: Role,
+    // missing keeps the user's permissions and groups
+    permissions: Option<BTreeSet<Permission>>,
+    groups: Option<Vec<String>>,
 }
 
 async fn create_user(
-    Admin(c): Admin,
+    UserAdmin(c): UserAdmin,
     AxState(app): AxState<App>,
     Json(req): Json<UserReq>,
 ) -> ApiResult<Json<serde_json::Value>> {
     if !app.auth.local_login_allowed() {
         return Err(local_login_off());
     }
-    let name = req.username.unwrap_or_default();
+    let name = req.username.unwrap_or_default().trim().to_string();
     let auth = app.auth.clone();
     let n = name.clone();
-    tokio::task::spawn_blocking(move || auth.set_user(&n, req.password.as_deref(), req.role, true))
-        .await
-        .map_err(|e| e.to_string())??;
+    let (pw, perms, groups) = (
+        req.password,
+        req.permissions.unwrap_or_default(),
+        req.groups.unwrap_or_default(),
+    );
+    tokio::task::spawn_blocking(move || {
+        auth.set_user(&n, pw.as_deref(), &perms, Some(&groups), true)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let user = find_user(&app, &name).ok_or_else(|| not_found("user"))?;
     app.auth.audit(
         &c,
         "create",
         "user",
         &name,
         None,
-        Some(json!({ "role": req.role })),
+        Some(json!({ "permissions": user.permissions, "groups": user.groups })),
     );
-    let user = app
-        .auth
-        .users()
-        .into_iter()
-        .find(|(u, _, _)| *u == name.trim())
-        .map(|(u, r, t)| json!({ "username": u, "role": r, "created_at": t }))
-        .ok_or_else(|| not_found("user"))?;
-    Ok(Json(user))
+    Ok(Json(json!(user)))
 }
 
 async fn update_user(
-    Admin(c): Admin,
+    UserAdmin(c): UserAdmin,
     AxState(app): AxState<App>,
     Path(name): Path<String>,
     Json(req): Json<UserReq>,
 ) -> ApiResult<StatusCode> {
+    let before = find_user(&app, &name).ok_or_else(|| not_found("user"))?;
     let auth = app.auth.clone();
     let n = name.clone();
     let pw = req.password.filter(|p| !p.is_empty());
@@ -2358,30 +2596,119 @@ async fn update_user(
     if changed_pw && !app.auth.local_login_allowed() {
         return Err(local_login_off());
     }
-    tokio::task::spawn_blocking(move || auth.set_user(&n, pw.as_deref(), req.role, false))
-        .await
-        .map_err(|e| e.to_string())??;
+    let (perms, groups) = (
+        req.permissions
+            .unwrap_or_else(|| before.permissions.clone()),
+        req.groups,
+    );
+    tokio::task::spawn_blocking(move || {
+        auth.set_user(&n, pw.as_deref(), &perms, groups.as_deref(), false)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let after = find_user(&app, &name).ok_or_else(|| not_found("user"))?;
     app.auth.audit(
         &c,
         "update",
         "user",
         &name,
-        None,
-        Some(json!({ "role": req.role, "password_changed": changed_pw })),
+        Some(json!({ "permissions": before.permissions, "groups": before.groups })),
+        Some(json!({ "permissions": after.permissions, "groups": after.groups, "password_changed": changed_pw })),
     );
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn delete_user(
-    Admin(c): Admin,
+    UserAdmin(c): UserAdmin,
     AxState(app): AxState<App>,
     Path(name): Path<String>,
 ) -> ApiResult<StatusCode> {
-    if !app.auth.users().iter().any(|(u, _, _)| *u == name) {
+    if find_user(&app, &name).is_none() {
         return Err(not_found("user"));
     }
     app.auth.delete_user(&name)?;
     app.auth.audit(&c, "delete", "user", &name, None, None);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_groups(UserAdmin(_c): UserAdmin, AxState(app): AxState<App>) -> Json<Vec<Group>> {
+    Json(app.auth.groups())
+}
+
+// every zone, for granting it to a group: user admins may not see the zones themselves
+async fn group_zone_choices(
+    UserAdmin(_c): UserAdmin,
+    AxState(app): AxState<App>,
+) -> Json<serde_json::Value> {
+    let s = app.store.get();
+    let mut v: Vec<_> = s
+        .zones
+        .iter()
+        .map(|z| json!({ "id": z.id, "name": z.name }))
+        .collect();
+    v.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    Json(json!(v))
+}
+
+// zones live in the replicated state, groups in the controller's database
+fn check_group_zones(app: &App, g: &Group) -> ApiResult<()> {
+    let s = app.store.get();
+    if let Some(id) = g.zones.keys().find(|id| s.zone(id).is_none()) {
+        return Err(ApiError::bad_request(format!("no such zone: {id}")));
+    }
+    Ok(())
+}
+
+async fn create_group(
+    UserAdmin(c): UserAdmin,
+    AxState(app): AxState<App>,
+    Json(g): Json<Group>,
+) -> ApiResult<Json<Group>> {
+    check_group_zones(&app, &g)?;
+    let g = app.auth.save_group(g, true)?;
+    app.auth
+        .audit(&c, "create", "group", &g.name, None, to_value(&g));
+    Ok(Json(g))
+}
+
+async fn update_group(
+    UserAdmin(c): UserAdmin,
+    AxState(app): AxState<App>,
+    Path(id): Path<String>,
+    Json(mut g): Json<Group>,
+) -> ApiResult<Json<Group>> {
+    let before = app
+        .auth
+        .groups()
+        .into_iter()
+        .find(|x| x.id == id)
+        .ok_or_else(|| not_found("group"))?;
+    check_group_zones(&app, &g)?;
+    g.id = id;
+    g.created_at = before.created_at;
+    let g = app.auth.save_group(g, false)?;
+    app.auth.audit(
+        &c,
+        "update",
+        "group",
+        &g.name,
+        to_value(&before),
+        to_value(&g),
+    );
+    Ok(Json(g))
+}
+
+async fn delete_group(
+    UserAdmin(c): UserAdmin,
+    AxState(app): AxState<App>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let Some(g) = app.auth.groups().into_iter().find(|x| x.id == id) else {
+        return Err(not_found("group"));
+    };
+    app.auth.delete_group(&id)?;
+    app.auth
+        .audit(&c, "delete", "group", &g.name, to_value(&g), None);
     Ok(StatusCode::NO_CONTENT)
 }
 

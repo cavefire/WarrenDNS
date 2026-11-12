@@ -1,7 +1,7 @@
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { api, fmtNumber, timeAgo, type Blocklist, type ListStatus } from '../api';
 import { CrudCard } from '../components/Crud';
-import { Field, PageHead, Toggle, errMsg, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { Field, PageHead, Toggle, errMsg, useCan, useLoad, useToast } from '../components/ui';
 
 const SUGGESTED: [string, string][] = [
   ['StevenBlack unified hosts', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts'],
@@ -11,7 +11,7 @@ const SUGGESTED: [string, string][] = [
 ];
 
 export default function Blocklists() {
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const { data: status, reload } = useLoad(() => api.get<ListStatus[]>('/api/blocklists/status'), [], 5000);
   const st = (id: string) => status?.find((s) => s.id === id);

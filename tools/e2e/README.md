@@ -19,8 +19,9 @@ What it covers, in this order (one instance, every step builds on the one before
 6. Nodes, _Protocols & web port_: turns DoT on in the default and checks that the port opens
 7. TLS certificates: sets the names, downloads the controller's signing request, signs it with a throwaway CA made with openssl, uploads the chain (no key), checks the details and that DoT serves it, removes it again
 8. Settings: changes a value, saves, reloads
-9. Users & API tokens: creates a token, uses it against the REST API (read and write), revokes it
-10. signs out
+9. Users & groups: creates a token with the Zone admin permission, uses it against the REST API (read and write), revokes it
+10. Your account: a wrong current password is refused, the password changes and back again
+11. signs out
 
 The instance listens on 127.0.0.1 only: web 27443, DNS 27353, DoT 27853, metrics 27153, plus the fake upstream on UDP 27354. The data directory is a new temp directory that is deleted afterwards, the shell's `WARREN_*` variables are not passed on. The update check and the usage statistics are off.
 

@@ -1,9 +1,52 @@
-export type Role = 'admin' | 'viewer';
+// same as src/perms.rs
+export type Permission = 'cluster_admin' | 'cluster_viewer' | 'user_admin' | 'zone_admin';
+export type ZoneLevel = 'view' | 'edit' | 'manage';
+
+export const PERMISSIONS: { id: Permission; label: string; hint: string }[] = [
+  { id: 'cluster_admin', label: 'Cluster admin', hint: 'Change settings, filtering, forwarding, TLS, nodes and backups. Includes Cluster viewer.' },
+  { id: 'cluster_viewer', label: 'Cluster viewer', hint: 'See everything but users, the query log included, and view every zone.' },
+  { id: 'user_admin', label: 'User admin', hint: 'Manage users, API tokens, groups and single sign-on.' },
+  { id: 'zone_admin', label: 'Zone admin', hint: 'Create zones and manage every zone.' },
+];
+
+export const ZONE_LEVELS: { id: ZoneLevel; label: string; hint: string }[] = [
+  { id: 'view', label: 'View', hint: 'See the zone and its records' },
+  { id: 'edit', label: 'Edit', hint: 'Add, change and delete records, import' },
+  { id: 'manage', label: 'Manage', hint: "Change the zone's settings and delete it too" },
+];
+
+export const permissionLabel = (p: Permission) => PERMISSIONS.find((x) => x.id === p)?.label ?? p;
+export const zoneLevelLabel = (l: ZoneLevel) => ZONE_LEVELS.find((x) => x.id === l)?.label ?? l;
 
 export interface Caller {
   name: string;
-  role: Role;
   via: string;
+  permissions: Permission[];
+  // zone id -> level from the caller's groups
+  zones: Record<string, ZoneLevel>;
+}
+
+// same rules as Perms in src/perms.rs
+export function can(me: Caller, p: Permission) {
+  return me.permissions.includes(p) || (p === 'cluster_viewer' && me.permissions.includes('cluster_admin'));
+}
+
+const rank = (l: ZoneLevel | null) => (l ? ZONE_LEVELS.findIndex((x) => x.id === l) : -1);
+
+export function zoneLevel(me: Caller, id: string): ZoneLevel | null {
+  if (can(me, 'zone_admin')) return 'manage';
+  const fromGroups = me.zones[id] ?? null;
+  if (can(me, 'cluster_viewer')) return fromGroups ?? 'view';
+  return fromGroups;
+}
+
+export function atLeast(l: ZoneLevel | null, need: ZoneLevel) {
+  return rank(l) >= rank(need);
+}
+
+// zones page: anyone who sees at least one zone, or could create one
+export function seesZones(me: Caller) {
+  return can(me, 'cluster_viewer') || can(me, 'zone_admin') || Object.keys(me.zones).length > 0;
 }
 
 export interface AuthConfig {
@@ -19,8 +62,8 @@ export interface OidcSettings {
   client_id: string;
   redirect_url: string;
   groups_claim: string;
-  admin_groups: string[];
-  viewer_groups: string[];
+  // identity-provider groups that grant each permission
+  permission_groups: Partial<Record<Permission, string[]>>;
   everyone_viewer: boolean;
   local_login: boolean;
 }
@@ -472,15 +515,33 @@ export interface AuditEntry {
 export interface ApiTokenInfo {
   id: string;
   name: string;
-  role: Role;
+  permissions: Permission[];
+  // group ids
+  groups: string[];
   created_at: string;
   last_used: string | null;
 }
 
 export interface UserInfo {
   username: string;
-  role: Role;
+  permissions: Permission[];
+  // group ids
+  groups: string[];
   created_at: string | null;
+}
+
+export interface Group {
+  id: string;
+  name: string;
+  description: string;
+  // identity-provider groups whose members are in this group
+  sso_groups: string[];
+  zones: Record<string, ZoneLevel>;
+  // usernames
+  users: string[];
+  // token ids
+  tokens: string[];
+  created_at: string;
 }
 
 // same as MIN_PASSWORD in src/auth.rs

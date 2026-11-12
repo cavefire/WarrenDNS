@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, FileUp, RefreshCw, Trash, Upload } from 'lucide-react';
 import { api, type CertInfo, type HostCertInfo, type TlsInfo } from '../api';
-import { Card, Confirm, Field, FileButton, FormError, LoadState, Modal, Notice, PageHead, ReadOnlyNotice, Toggle, errMsg, sentence, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { Card, Confirm, Field, FileButton, FormError, LoadState, Modal, Notice, PageHead, ReadOnlyNotice, Toggle, errMsg, sentence, useCan, useLoad, useToast } from '../components/ui';
 
 const day = (s: string) => new Date(s).toLocaleDateString();
 const when = (s: string) => new Date(s).toLocaleString();
@@ -115,7 +115,7 @@ function CertStatus({ h, acmeOn }: { h: HostCertInfo; acmeOn: boolean }) {
 }
 
 function HostsCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const [upload, setUpload] = useState<HostCertInfo | null>(null);
   const [removing, setRemoving] = useState<HostCertInfo | null>(null);
@@ -231,7 +231,7 @@ function HostsCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
 }
 
 function NamesCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const [shared, setShared] = useState(info.names.shared.join('\n'));
   const [own, setOwn] = useState<Record<string, string>>(Object.fromEntries(info.certificates.map((h) => [h.name, h.own_names.join('\n')])));
@@ -279,7 +279,7 @@ function NamesCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
 
 function LetsEncrypt({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
   const a = info.acme;
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const [email, setEmail] = useState(a.email);
   const [token, setToken] = useState('');
@@ -391,7 +391,7 @@ function LetsEncrypt({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
 }
 
 function WebCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const [enabled, setEnabled] = useState(info.web.enabled);
   const [url, setUrl] = useState(info.web.url);
@@ -448,7 +448,7 @@ function WebCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
 
 export default function TlsPage() {
   const { data, error, reload } = useLoad(() => api.get<TlsInfo>('/api/tls'), [], 5000);
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const [droppingLegacy, setDroppingLegacy] = useState(false);
   if (!data) return <LoadState error={error} retry={reload} what='the TLS settings' />;

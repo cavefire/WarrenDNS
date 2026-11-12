@@ -17,7 +17,7 @@ How a host updates depends on how it was installed:
 | standalone binary | downloads the release for its architecture from GitHub, checks it against the release's `SHA256SUMS`, replaces its executable and restarts |
 | Docker | nothing, it only shows that there is an update, see [below](#docker) |
 
-Only admins can start an update. The controller asks the nodes through the cluster connection, so a node needs no open port for it. A host that updates stops answering DNS for a few seconds while the others keep answering. When the controller updates itself, the web interface is gone for a few seconds and comes back with the new version.
+Starting an update needs the Cluster admin permission. The controller asks the nodes through the cluster connection, so a node needs no open port for it. A host that updates stops answering DNS for a few seconds while the others keep answering. When the controller updates itself, the web interface is gone for a few seconds and comes back with the new version.
 
 _Update all_ updates the controller last. If you update hosts one by one, keep that order too, so clients always have a host that answers.
 

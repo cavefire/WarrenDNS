@@ -11,6 +11,7 @@ mod login_limit;
 mod model;
 #[cfg(test)]
 mod oidc_mock;
+mod perms;
 mod setup;
 mod store;
 mod system;

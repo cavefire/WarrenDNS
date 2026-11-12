@@ -66,10 +66,10 @@ Set `WARREN_ADMIN_PASSWORD` on the controller and restart it. See [The admin acc
 
 1. Set `WARREN_LOCAL_LOGIN=on` on the controller and restart it. In Docker Compose, add it under `environment:`; in the packages, add it to `/etc/warrendns/warrendns.env`. The log says `WARREN_LOCAL_LOGIN=on: password sign-in works whatever the single sign-on settings say`.
 2. Sign in as `admin` with its password. If you don't know it, set `WARREN_ADMIN_PASSWORD` too, see [Lost admin password](#lost-admin-password).
-3. Fix the settings under _Users & API tokens → Single sign-on_, or turn single sign-on off.
+3. Fix the settings under _Users & groups → Single sign-on_, or turn single sign-on off.
 4. Remove `WARREN_LOCAL_LOGIN` and restart the controller.
 
-**"not in an allowed group"**: the provider signed you in, but none of your groups is an admin or viewer group. Check the group names and the _Groups claim_ on the _Single sign-on_ card, and that the provider puts the groups into the ID token (the `groups` scope).
+**"not in an allowed group"**: the provider signed you in, but none of your groups gives a permission or is in a WarrenDNS group. Check the group names and the _Groups claim_ on the _Single sign-on_ card, and that the provider puts the groups into the ID token (the `groups` scope).
 
 ## Browsers warn about the certificate
 

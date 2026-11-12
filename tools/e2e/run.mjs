@@ -191,7 +191,7 @@ async function main() {
     await page.type('#p', PASSWORD);
     await click(page, 'Sign in');
     await page.waitForSelector('nav[aria-label="Main"]');
-    await seeText(page, 'admin', { scope: 'header' });
+    await seeText(page, 'admin', { scope: '#main-nav' });
   });
 
   await step('Every page of the sidebar loads', async () => {
@@ -382,13 +382,14 @@ async function main() {
     await goto(page, url('/access'));
     await click(page, 'Create token');
     await type(page, 'Name', 'e2e-ci', { scope: '[role=dialog]' });
-    await select(page, 'Role', 'admin', { scope: '[role=dialog]' });
+    // a token with Zone admin may add records to any zone
+    await page.evaluate(() => [...document.querySelectorAll('[role=dialog] label')].find((l) => l.textContent.startsWith('Zone admin')).querySelector('input').click());
     await click(page, 'Create token', { scope: '[role=dialog]' });
     const code = await page.waitForSelector('[role=dialog] code');
     const token = (await code.evaluate((e) => e.textContent)).trim();
     assert(token.length > 20, `token looks wrong: ${token}`);
     await click(page, 'Done', { scope: '[role=dialog]' });
-    await row(page, ['e2e-ci', 'Admin']);
+    await row(page, ['e2e-ci', 'Zone admin']);
 
     const zones = await apiCall('GET', '/api/zones', { token });
     assert(zones.status === 200, `GET /api/zones with the token: ${zones.status}`);
@@ -443,6 +444,26 @@ async function main() {
       })
     ).jsonValue();
     assert(msg.text.trim(), 'the error toast is empty');
+  });
+
+  await step('Your account: change the password', async () => {
+    await goto(page, url('/account'));
+    await seeText(page, 'Cluster admin');
+    const change = async (current, next) => {
+      await type(page, 'Current password', current);
+      await type(page, 'New password', next);
+      await type(page, 'New password again', next);
+      await click(page, 'Change password');
+    };
+    await change('wrong-password-1', 'e2e-password-456');
+    await seeText(page, 'the current password is wrong');
+    await change(PASSWORD, 'e2e-password-456');
+    await toast(page, 'Password changed');
+    // this browser stays signed in
+    assert((await page.evaluate(async () => (await fetch('/api/auth/me')).status)) === 200, 'signed out after changing the password');
+    // back to the old one, later steps sign in with it
+    await change('e2e-password-456', PASSWORD);
+    await toast(page, 'Password changed');
   });
 
   await step('Sign out', async () => {

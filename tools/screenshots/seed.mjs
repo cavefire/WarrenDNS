@@ -110,9 +110,9 @@ export async function seed(call) {
     await call('POST', '/api/client-rules', { id: '', ...r });
   }
 
-  await call('POST', '/api/users', { username: 'maria', password: 'viewer-password-123', role: 'viewer' });
-  await call('POST', '/api/tokens', { name: 'ansible', role: 'admin' });
-  await call('POST', '/api/tokens', { name: 'grafana', role: 'viewer' });
+  await call('POST', '/api/users', { username: 'maria', password: 'viewer-password-123', permissions: ['cluster_viewer'] });
+  await call('POST', '/api/tokens', { name: 'ansible', permissions: ['cluster_admin', 'user_admin', 'zone_admin'] });
+  await call('POST', '/api/tokens', { name: 'grafana', permissions: ['cluster_viewer'] });
 }
 
 export async function seedTls(call) {

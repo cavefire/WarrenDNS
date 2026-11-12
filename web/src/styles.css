@@ -65,6 +65,9 @@
   h3 {
     font-size: 14px;
   }
+  input[type='checkbox'] {
+    accent-color: var(--color-primary);
+  }
   svg {
     display: inline;
     vertical-align: baseline;

@@ -1,8 +1,8 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Download, FileText, Pencil, Plus, Search, Trash, Upload } from 'lucide-react';
-import { api, download, TTL_OPTIONS, ttlLabel, type DnsRecord, type Zone } from '../api';
-import { Card, Confirm, Empty, Field, FileButton, FormError, LoadState, Loading, Notice, ReadOnlyNotice, Toggle, errMsg, tabClass, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { api, atLeast, download, TTL_OPTIONS, ttlLabel, type DnsRecord, type Zone } from '../api';
+import { Card, Confirm, Empty, Field, FileButton, FormError, LoadState, Loading, Notice, Toggle, errMsg, tabClass, useLoad, useToast, useZoneLevel, ZoneLevelBadge } from '../components/ui';
 import { ModeField } from './Zones';
 
 const TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'NS', 'PTR', 'CAA', 'UPSTREAM'];
@@ -194,7 +194,7 @@ function RecordEditor({ zone, initial, onDone, onDelete }: { zone: Zone; initial
 }
 
 function Records({ zone, reload }: { zone: Zone; reload: () => void }) {
-  const admin = useIsAdmin();
+  const admin = atLeast(useZoneLevel(zone.id), 'edit');
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -229,7 +229,7 @@ function Records({ zone, reload }: { zone: Zone; reload: () => void }) {
 
   return (
     <>
-      <ReadOnlyNotice />
+      {!admin && <Notice>You can view this zone. Changing records needs Edit access from one of your groups, or the Zone admin permission.</Notice>}
       <Card
         title='DNS records'
         sub={
@@ -401,7 +401,7 @@ function Records({ zone, reload }: { zone: Zone; reload: () => void }) {
 }
 
 function ZoneSettings({ zone, reload }: { zone: Zone; reload: () => void }) {
-  const admin = useIsAdmin();
+  const admin = atLeast(useZoneLevel(zone.id), 'manage');
   const toast = useToast();
   const nav = useNavigate();
   const [z, setZ] = useState(zone);
@@ -436,6 +436,7 @@ function ZoneSettings({ zone, reload }: { zone: Zone; reload: () => void }) {
   );
   return (
     <>
+      {!admin && <Notice>You can view these settings. Changing them needs Manage access from one of your groups, or the Zone admin permission.</Notice>}
       <Card
         title='Zone settings'
         sub={
@@ -657,7 +658,7 @@ function ImportFromServer({ zone, reload }: { zone: Zone; reload: () => void }) 
 }
 
 function ImportExport({ zone, reload }: { zone: Zone; reload: () => void }) {
-  const admin = useIsAdmin();
+  const admin = atLeast(useZoneLevel(zone.id), 'edit');
   const toast = useToast();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -722,6 +723,7 @@ function ImportExport({ zone, reload }: { zone: Zone; reload: () => void }) {
 export default function ZoneDetail() {
   const { id } = useParams();
   const { data: zone, error, reload } = useLoad(() => api.get<Zone>(`/api/zones/${id}`), [id]);
+  const level = useZoneLevel(id);
   if (!zone)
     return error ? (
       <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
@@ -755,6 +757,7 @@ export default function ZoneDetail() {
             <span className='badge ok'>
               <span className='dot ok' /> Active
             </span>
+            {level && level !== 'manage' && <ZoneLevelBadge level={level} />}
           </div>
           <span className='text-muted text-small'>
             {zone.records.length} records · serial {zone.serial}

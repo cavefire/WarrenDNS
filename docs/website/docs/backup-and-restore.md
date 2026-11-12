@@ -15,9 +15,9 @@ Under _Backup & restore_, _Download backup_ saves the whole replicated configura
 - blocklist subscriptions (not the downloaded lists), allow and block rules, client rules
 - settings, including the allowed networks, the protocols of every host and the names for the TLS certificates
 
-It doesn't contain users, API tokens, the audit log, the query log and statistics, the join token, the list of admitted nodes, keys and certificates, the Let's Encrypt account or the Cloudflare token. Downloading a backup needs the admin role; it is recorded in the audit log.
+It doesn't contain users, API tokens, the audit log, the query log and statistics, the join token, the list of admitted nodes, keys and certificates, the Let's Encrypt account or the Cloudflare token. Downloading a backup needs the Cluster admin permission; it is recorded in the audit log.
 
-To keep regular backups, download it with an admin API token:
+To keep regular backups, download it with an API token that has Cluster admin:
 
 ```sh
 curl -fsk -H "Authorization: Bearer $TOKEN" -o warrendns-$(date +%F).json https://dns1:8443/api/backup
@@ -25,7 +25,7 @@ curl -fsk -H "Authorization: Bearer $TOKEN" -o warrendns-$(date +%F).json https:
 
 ## Restoring a configuration
 
-_Restore configuration → Choose backup file_ replaces the entire configuration with the contents of the file, after you confirm it. It needs the admin role. The restored configuration gets the next version number and goes to every node within seconds, like any other change. The certificates the hosts have now stay as they are.
+_Restore configuration → Choose backup file_ replaces the entire configuration with the contents of the file, after you confirm it. It needs Cluster admin and Zone admin, since a backup holds every zone. The restored configuration gets the next version number and goes to every node within seconds, like any other change. The certificates the hosts have now stay as they are.
 
 The file is checked before anything is replaced: if it isn't valid, you get the error and nothing changes. Override mode in reverse zones from older backups is turned into authoritative.
 

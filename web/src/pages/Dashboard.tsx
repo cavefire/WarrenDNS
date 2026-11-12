@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Pause, Play } from 'lucide-react';
 import { api, fmtNumber, fmtPercent, type Settings, type Stats } from '../api';
 import QueryChart from '../components/QueryChart';
-import { Card, LoadState, PageHead, errMsg, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { Card, LoadState, PageHead, errMsg, useCan, useLoad, useToast } from '../components/ui';
 
 function TopList({ title, items, blocked, link }: { title: string; items: [string, number][]; blocked?: boolean; link: (k: string) => string }) {
   const max = Math.max(1, ...items.map(([, n]) => n));
@@ -40,7 +40,7 @@ function Stat({ label, value, children }: { label: string; value: ReactNode; chi
 }
 
 function BlockingControl({ stats, reload }: { stats: Stats; reload: () => void }) {
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const paused = stats.blocking_paused_until && new Date(stats.blocking_paused_until) > new Date();
   const pause = async (minutes: number) => {

@@ -19,7 +19,7 @@ import {
   type ServingStatus,
   type UpdateInfo,
 } from '../api';
-import { Card, Confirm, Empty, LoadState, Modal, Notice, PageHead, Toggle, errMsg, sentence, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { Card, Confirm, Empty, LoadState, Modal, Notice, PageHead, Toggle, errMsg, sentence, useCan, useLoad, useToast } from '../components/ui';
 
 function fmtUptime(secs: number): string {
   const d = Math.floor(secs / 86400);
@@ -438,7 +438,7 @@ function joinTokenHint(source?: string | null): string {
 
 export default function Nodes() {
   const { data, error, reload } = useLoad(() => api.get<NodesResponse>('/api/nodes'), [], 5000);
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   const [remove, setRemove] = useState<string | null>(null);
   const [update, setUpdate] = useState<NodeInfo | null>(null);

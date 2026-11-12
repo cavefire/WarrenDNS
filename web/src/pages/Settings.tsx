@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { api, timeAgo, type Settings, type TelemetryInfo } from '../api';
 import { PrivacyPolicy } from '../components/PrivacyPolicy';
-import { Card, LoadState, Modal, PageHead, ReadOnlyNotice, Toggle, errMsg, useIsAdmin, useLoad, useToast } from '../components/ui';
+import { Card, LoadState, Modal, PageHead, ReadOnlyNotice, Toggle, errMsg, useCan, useLoad, useToast } from '../components/ui';
 
 function Row({ label, help, children }: { label: string; help: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -29,7 +29,7 @@ export default function SettingsPage() {
   const [nets, setNets] = useState('');
   const [busy, setBusy] = useState(false);
   const [privacy, setPrivacy] = useState(false);
-  const admin = useIsAdmin();
+  const admin = useCan('cluster_admin');
   const toast = useToast();
   useEffect(() => {
     if (data) {
