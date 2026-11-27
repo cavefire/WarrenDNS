@@ -1,7 +1,9 @@
-import { Fragment, useState } from 'react';
-import { Copy, KeyRound, LogIn, Pencil, Plus, Trash, User, UserPlus, Users, X } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Badge, Button, DropdownMenu, Select, Table } from '@cloudflare/kumo';
+import { CopyIcon, KeyIcon, PlusIcon, SignInIcon, TrashIcon, UserIcon, UsersIcon, XIcon } from '@phosphor-icons/react';
 import { api, MIN_PASSWORD, PERMISSIONS, timeAgo, ZONE_LEVELS, zoneLevelLabel, type ApiTokenInfo, type Group, type OidcInfo, type Permission, type UserInfo, type ZoneLevel } from '../api';
-import { Card, CheckList, Confirm, PermissionBadges, Empty, Field, FormError, LoadState, Modal, Notice, PageHead, Toggle, errMsg, useLoad, useSession, useToast } from '../components/ui';
+import { RowMenu } from '../components/Crud';
+import { Card, CheckList, Confirm, Dash, PermissionBadges, Empty, Field, FormError, LoadState, Modal, Notice, Page, SaveFooter, Toggle, errMsg, useLoad, useSession, useToast } from '../components/ui';
 
 type ZoneChoice = { id: string; name: string };
 
@@ -36,12 +38,35 @@ function zoneSummary(g: Group) {
   return n ? `${n} ${n === 1 ? 'zone' : 'zones'}` : 'No zones';
 }
 
-const none = <span className='text-faint'>-</span>;
-
 function GroupNames({ ids, groups }: { ids: string[]; groups: Group[] }) {
   const names = ids.map((id) => groups.find((g) => g.id === id)?.name).filter(Boolean);
-  if (!names.length) return none;
-  return <span className='text-small'>{names.join(', ')}</span>;
+  if (!names.length) return <Dash />;
+  return <span className='text-sm'>{names.join(', ')}</span>;
+}
+
+const date = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString() : <Dash />);
+
+function MobileList({ children }: { children: ReactNode }) {
+  return <div className='flex flex-col gap-2 border-t border-kumo-fill p-2 md:hidden'>{children}</div>;
+}
+
+function MobileItem({ title, menu, rows }: { title: ReactNode; menu?: ReactNode; rows: [string, ReactNode][] }) {
+  return (
+    <article className='flex flex-col gap-2 rounded-lg bg-kumo-base p-3 ring ring-kumo-line'>
+      <div className='flex min-h-7 items-center gap-2'>
+        <span className='flex min-w-0 flex-1 items-center gap-2 font-medium'>{title}</span>
+        {menu}
+      </div>
+      <dl className='grid grid-cols-[96px_1fr] items-baseline gap-x-3 gap-y-1.5 text-sm'>
+        {rows.map(([label, value]) => (
+          <Fragment key={label}>
+            <dt className='text-kumo-subtle'>{label}</dt>
+            <dd className='min-w-0 wrap-break-word'>{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </article>
+  );
 }
 
 function UserModal({ user, groups, passwords, onClose, onSaved }: { user: UserInfo | null; groups: Group[]; passwords: boolean; onClose: () => void; onSaved: () => void }) {
@@ -50,9 +75,11 @@ function UserModal({ user, groups, passwords, onClose, onSaved }: { user: UserIn
   const [permissions, setPermissions] = useState<Permission[]>(user?.permissions ?? []);
   const [memberOf, setMemberOf] = useState<string[]>(user?.groups ?? []);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const toast = useToast();
   const breakGlass = user?.username === 'admin';
   const save = async () => {
+    setBusy(true);
     try {
       const body = { permissions, groups: memberOf };
       if (user) await api.put(`/api/users/${encodeURIComponent(user.username)}`, { ...body, password: password || null });
@@ -62,6 +89,8 @@ function UserModal({ user, groups, passwords, onClose, onSaved }: { user: UserIn
       onClose();
     } catch (e) {
       setError(errMsg(e));
+    } finally {
+      setBusy(false);
     }
   };
   return (
@@ -70,12 +99,10 @@ function UserModal({ user, groups, passwords, onClose, onSaved }: { user: UserIn
       onClose={onClose}
       footer={
         <>
-          <button className='btn' onClick={onClose}>
-            Cancel
-          </button>
-          <button className='btn btn-primary' onClick={save}>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant='primary' loading={busy} onClick={save}>
             Save
-          </button>
+          </Button>
         </>
       }
     >
@@ -102,8 +129,14 @@ function TokenModal({ token, groups, onClose, onSaved }: { token: ApiTokenInfo |
   const [memberOf, setMemberOf] = useState<string[]>(token?.groups ?? []);
   const [secret, setSecret] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const copyRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (secret) copyRef.current?.focus();
+  }, [secret]);
   const save = async () => {
+    setBusy(true);
     try {
       if (token) {
         await api.put(`/api/tokens/${token.id}`, { permissions, groups: memberOf });
@@ -117,6 +150,8 @@ function TokenModal({ token, groups, onClose, onSaved }: { token: ApiTokenInfo |
       }
     } catch (e) {
       setError(errMsg(e));
+    } finally {
+      setBusy(false);
     }
   };
   const nothing = !permissions.length && !memberOf.length;
@@ -126,17 +161,17 @@ function TokenModal({ token, groups, onClose, onSaved }: { token: ApiTokenInfo |
       onClose={onClose}
       footer={
         secret ? (
-          <button className='btn btn-primary' onClick={onClose}>
+          <Button variant='primary' onClick={onClose}>
             Done
-          </button>
+          </Button>
         ) : (
           <>
-            <button className='btn' type='button' onClick={onClose}>
+            <Button type='button' onClick={onClose}>
               Cancel
-            </button>
-            <button className='btn btn-primary' type='submit' form='token-form' disabled={!name.trim()}>
+            </Button>
+            <Button variant='primary' type='submit' form='token-form' disabled={!name.trim()} loading={busy}>
               {token ? 'Save' : 'Create token'}
-            </button>
+            </Button>
           </>
         )
       }
@@ -145,20 +180,20 @@ function TokenModal({ token, groups, onClose, onSaved }: { token: ApiTokenInfo |
       {secret ? (
         <>
           <Notice warn>Copy the token now. It is stored only as a hash and cannot be shown again.</Notice>
-          <div className='flex flex-wrap items-center gap-2.5'>
-            <code className='flex-1 rounded border border-line bg-surface-2 p-2.5 font-mono text-xs break-all'>{secret}</code>
-            <button className='btn' onClick={() => navigator.clipboard.writeText(secret).then(() => toast('Copied'))}>
-              <Copy /> Copy
-            </button>
+          <div className='flex flex-wrap items-center gap-2'>
+            <code className='min-w-0 flex-1 rounded-lg bg-kumo-recessed p-2.5 font-mono text-sm wrap-anywhere ring ring-kumo-line'>{secret}</code>
+            <Button ref={copyRef} icon={<CopyIcon />} aria-label='Copy token' onClick={() => navigator.clipboard.writeText(secret).then(() => toast('Token copied'))}>
+              Copy
+            </Button>
           </div>
-          <p className='text-small text-muted'>
+          <p className='text-sm text-kumo-subtle'>
             Use it as <code>Authorization: Bearer {secret.slice(0, 10)}…</code> with the REST API under <code>/api/</code>.
           </p>
         </>
       ) : (
         <form
           id='token-form'
-          className='flex flex-col gap-3.5'
+          className='flex flex-col gap-4'
           onSubmit={(e) => {
             e.preventDefault();
             if (name.trim()) save();
@@ -208,11 +243,13 @@ function GroupModal({
   const [members, setMembers] = useState<string[]>(group?.users ?? []);
   const [tokenMembers, setTokenMembers] = useState<string[]>(group?.tokens ?? []);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const toast = useToast();
   const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? id;
   const free = zones.filter((z) => !grants.some(([id]) => id === z.id));
 
   const save = async () => {
+    setBusy(true);
     try {
       const body = { name, description, sso_groups: groupList(ssoGroups), zones: Object.fromEntries(grants), users: members, tokens: tokenMembers };
       if (group) await api.put(`/api/groups/${group.id}`, body);
@@ -222,6 +259,8 @@ function GroupModal({
       onClose();
     } catch (e) {
       setError(errMsg(e));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -232,12 +271,10 @@ function GroupModal({
       onClose={onClose}
       footer={
         <>
-          <button className='btn' onClick={onClose}>
-            Cancel
-          </button>
-          <button className='btn btn-primary' disabled={!name.trim()} onClick={save}>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant='primary' disabled={!name.trim()} loading={busy} onClick={save}>
             Save
-          </button>
+          </Button>
         </>
       }
     >
@@ -246,59 +283,49 @@ function GroupModal({
         <Field label='Name'>
           <input className='input' autoFocus={!group} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label='Description'>
-          <input className='input' value={description} placeholder='Optional' onChange={(e) => setDescription(e.target.value)} />
+        <Field label='Description' optional>
+          <input className='input' value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
       </div>
 
-      <fieldset className='flex min-w-0 flex-col gap-1.25'>
-        <legend className='mb-1.25 text-small font-semibold text-muted'>Zones</legend>
+      <fieldset className='flex min-w-0 flex-col gap-2'>
+        <legend className='mb-2 text-base font-medium'>Zones</legend>
         {zones.length === 0 ? (
-          <p className='rounded-md border border-dashed border-line px-3 py-2.5 text-small text-faint'>There are no zones in the cluster yet.</p>
+          <p className='rounded-lg border border-dashed border-kumo-line px-3 py-2.5 text-kumo-subtle'>No zones in the cluster yet. Add a zone under Zones first.</p>
         ) : (
-          <div className='rounded-md border border-line *:border-b *:border-line-soft *:last:border-b-0'>
+          <div className='overflow-hidden rounded-lg bg-kumo-base ring ring-kumo-line *:border-b *:border-kumo-fill *:last:border-b-0'>
             {grants.map(([id, level], i) => (
-              <div key={id} className='flex items-center gap-2.5 py-1.5 pr-1.5 pl-3'>
-                <span className='min-w-0 flex-1 truncate font-medium' title={zoneName(id)}>
-                  {zoneName(id)}
-                </span>
-                <select
-                  className='input w-32 flex-none'
+              <div key={id} className='flex items-center gap-2 py-1.5 pr-1.5 pl-3'>
+                <span className='min-w-0 flex-1 font-medium wrap-break-word'>{zoneName(id)}</span>
+                <Select
+                  className='w-32 flex-none'
                   aria-label={`Access to ${zoneName(id)}`}
-                  title={ZONE_LEVELS.find((l) => l.id === level)?.hint}
                   value={level}
-                  onChange={(e) => setGrants(grants.map((g, j) => (j === i ? [id, e.target.value as ZoneLevel] : g)))}
-                >
-                  {ZONE_LEVELS.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-                <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Remove ${zoneName(id)}`} title='Remove' onClick={() => setGrants(grants.filter((_, j) => j !== i))}>
-                  <X />
-                </button>
+                  onValueChange={(v: ZoneLevel | null) => v && setGrants(grants.map((g, j) => (j === i ? [id, v] : g)))}
+                  items={ZONE_LEVELS.map((l) => ({ value: l.id, label: l.label }))}
+                />
+                <Button variant='ghost' size='sm' shape='square' icon={<XIcon />} aria-label={`Remove access to ${zoneName(id)}`} title='Remove' onClick={() => setGrants(grants.filter((_, j) => j !== i))} />
               </div>
             ))}
-            {grants.length === 0 && <p className='px-3 py-2.5 text-small text-faint'>No zones yet. Members see only the zones added here.</p>}
+            {grants.length === 0 && <p className='px-3 py-2.5 text-kumo-subtle'>No zones added yet. Members see only the zones added here.</p>}
             {free.length > 0 && (
-              <div className='bg-surface-2 px-3 py-2'>
-                <select className='input max-w-72' aria-label='Add a zone' value='' onChange={(e) => e.target.value && setGrants([...grants, [e.target.value, 'view']])}>
-                  <option value=''>Add a zone…</option>
-                  {free.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name}
-                    </option>
-                  ))}
-                </select>
+              <div className='bg-kumo-elevated px-3 py-2'>
+                <Select
+                  className='w-72 max-w-full *:data-placeholder:text-kumo-default!'
+                  aria-label='Add a zone'
+                  placeholder='Add a zone…'
+                  value={null as string | null}
+                  onValueChange={(v: string | null) => v && setGrants([...grants, [v, 'view']])}
+                  items={free.map((z) => ({ value: z.id, label: z.name }))}
+                />
               </div>
             )}
           </div>
         )}
-        <dl className='mt-0.5 grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 text-xs text-faint'>
+        <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm text-kumo-subtle'>
           {ZONE_LEVELS.map((l) => (
             <Fragment key={l.id}>
-              <dt className='font-semibold text-muted'>{l.label}</dt>
+              <dt className='font-medium text-kumo-default'>{l.label}</dt>
               <dd>{l.hint}.</dd>
             </Fragment>
           ))}
@@ -306,8 +333,14 @@ function GroupModal({
       </fieldset>
 
       <div className='grid grid-cols-2 gap-4 max-sm:grid-cols-1'>
-        <CheckList label='Local users' options={users.map((u) => ({ id: u.username, label: u.username }))} value={members} onChange={setMembers} empty='No local users.' />
-        <CheckList label='API tokens' options={tokens.map((t) => ({ id: t.id, label: t.name }))} value={tokenMembers} onChange={setTokenMembers} empty='No API tokens.' />
+        <CheckList label='Local users' options={users.map((u) => ({ id: u.username, label: u.username }))} value={members} onChange={setMembers} empty='No local users yet.' />
+        <CheckList
+          label='API tokens'
+          options={tokens.map((t) => ({ id: t.id, label: tokenLabel(t, tokens).replace(/^token /, '') }))}
+          value={tokenMembers}
+          onChange={setTokenMembers}
+          empty='No API tokens yet.'
+        />
       </div>
       <Field
         label='Single sign-on groups'
@@ -322,6 +355,7 @@ function GroupModal({
 function SsoCard({ info, onChanged }: { info: OidcInfo; onChanged: () => void }) {
   const { me } = useSession();
   const toast = useToast();
+  const [base, setBase] = useState(info);
   const [s, setS] = useState(info);
   const [secret, setSecret] = useState('');
   const asText = (i: OidcInfo) => Object.fromEntries(PERMISSIONS.map((p) => [p.id, (i.permission_groups[p.id] ?? []).join(', ')])) as Record<Permission, string>;
@@ -330,8 +364,40 @@ function SsoCard({ info, onChanged }: { info: OidcInfo; onChanged: () => void })
   const [busy, setBusy] = useState(false);
   const redirect = s.redirect_url || info.suggested_redirect_url;
   const set = (p: Partial<OidcInfo>) => setS({ ...s, ...p });
-  // only allow turning it off from an SSO session, proves SSO works
+  // Only from an SSO session, proves SSO works
   const canTurnOffLocal = s.enabled && (me.via === 'oidc' || !info.local_login);
+  const fields = (i: OidcInfo, m: Record<Permission, string>) =>
+    JSON.stringify([
+      i.enabled,
+      i.provider_name,
+      i.issuer,
+      i.client_id,
+      i.redirect_url || info.suggested_redirect_url,
+      i.groups_claim,
+      i.everyone_viewer,
+      i.local_login,
+      PERMISSIONS.map((p) => groupList(m[p.id])),
+    ]);
+  const dirty = !!secret || fields(s, mapped) !== fields(base, asText(base));
+  const urlError = (v: string, what: string, example: string) => {
+    if (!v.trim()) return `Enter the ${what}.`;
+    try {
+      if (!/^https?:$/.test(new URL(v.trim()).protocol)) throw new Error();
+    } catch {
+      return `Enter a URL like ${example}.`;
+    }
+    return undefined;
+  };
+  const issuerError = s.enabled ? urlError(s.issuer, 'issuer URL', 'https://auth.example.com/application/o/warrendns/') : undefined;
+  const clientIdError = s.enabled && !s.client_id.trim() ? 'Enter the client ID.' : undefined;
+  const redirectError = s.enabled ? urlError(redirect, 'redirect URL', `${location.origin}/api/auth/oidc/callback`) : undefined;
+  const invalid = !!(issuerError || clientIdError || redirectError);
+  const discard = () => {
+    setS(base);
+    setSecret('');
+    setMapped(asText(base));
+    setError('');
+  };
 
   const save = async () => {
     setBusy(true);
@@ -350,16 +416,19 @@ function SsoCard({ info, onChanged }: { info: OidcInfo; onChanged: () => void })
         local_login: s.local_login,
       });
       setS(saved);
+      setBase(saved);
       setSecret('');
       setMapped(asText(saved));
       onChanged();
       toast(saved.enabled ? 'Single sign-on saved' : 'Single sign-on turned off');
     } catch (e) {
       setError(errMsg(e));
-      // failed check can turn password login back on
       api
         .get<OidcInfo>('/api/auth/oidc')
-        .then((cur) => setS((prev) => ({ ...prev, local_login: cur.local_login })))
+        .then((cur) => {
+          setS((prev) => ({ ...prev, local_login: cur.local_login }));
+          setBase(cur);
+        })
         .catch(() => {});
       onChanged();
     } finally {
@@ -368,77 +437,86 @@ function SsoCard({ info, onChanged }: { info: OidcInfo; onChanged: () => void })
   };
 
   return (
-    <Card title='Single sign-on' sub='Sign in with an OpenID Connect provider such as Authentik, Keycloak or Microsoft Entra ID. Permissions and groups come from the groups in the ID token at every sign-in.'>
-      <div className='flex flex-col gap-4 px-5 py-4.5'>
-        <FormError>{error}</FormError>
-        <Toggle checked={s.enabled} onChange={(v) => set({ enabled: v, local_login: v ? s.local_login : true })} label='Single sign-on' />
-        {s.enabled && (
-          <>
-            <div className='grid grid-cols-2 gap-4 max-[1000px]:grid-cols-1'>
-              <Field label='Issuer URL' hint='From the provider, e.g. https://auth.example.com/application/o/warrendns/. Its discovery document is read when you save.'>
-                <input className='input' value={s.issuer} onChange={(e) => set({ issuer: e.target.value })} />
-              </Field>
-              <Field label='Name on the sign-in button' hint='Shown as "Sign in with …". Empty: single sign-on.'>
-                <input className='input' value={s.provider_name} placeholder='single sign-on' onChange={(e) => set({ provider_name: e.target.value })} />
-              </Field>
-              <Field label='Client ID'>
-                <input className='input' autoComplete='off' value={s.client_id} onChange={(e) => set({ client_id: e.target.value })} />
-              </Field>
-              <Field label='Client secret' hint={info.client_secret_set ? 'Set. Leave empty to keep it.' : 'Not set.'}>
-                <input className='input' type='password' autoComplete='new-password' value={secret} placeholder={info.client_secret_set ? 'Saved' : ''} onChange={(e) => setSecret(e.target.value)} />
-              </Field>
-            </div>
-            <Field label='Redirect URL' hint='Register this URL at the provider. It is the address of this controller in the browser, followed by /api/auth/oidc/callback.'>
-              <div className='flex flex-wrap items-center gap-2.5'>
-                <input className='input min-w-0 flex-1 font-mono text-small' aria-label='Redirect URL' value={redirect} onChange={(e) => set({ redirect_url: e.target.value })} />
-                <button className='btn' type='button' onClick={() => navigator.clipboard.writeText(redirect).then(() => toast('Copied'))}>
-                  <Copy /> Copy
-                </button>
-              </div>
+    <Card
+      id='sso'
+      title='Single sign-on'
+      docs='users-and-access'
+      sub='Sign in with an OpenID Connect provider such as Authentik, Keycloak or Microsoft Entra ID. Permissions and groups come from the groups in the ID token at every sign-in.'
+      footer={<SaveFooter dirty={dirty} invalid={invalid} busy={busy} onSave={save} onDiscard={discard} busyLabel='Checking the provider…' />}
+    >
+      <FormError>{error}</FormError>
+      <Toggle size='base' checked={s.enabled} onChange={(v) => set({ enabled: v, local_login: v ? s.local_login : true })} label='Single sign-on' />
+      {s.enabled && (
+        <>
+          <div className='grid grid-cols-2 gap-4 max-[1000px]:grid-cols-1'>
+            <Field label='Issuer URL' error={issuerError} hint='From the provider, e.g. https://auth.example.com/application/o/warrendns/. Its discovery document is read when you save.'>
+              <input className='input' value={s.issuer} onChange={(e) => set({ issuer: e.target.value })} />
             </Field>
-            <Field label='Groups claim' hint='Claim of the ID token with the groups.'>
-              <input className='input max-w-80' value={s.groups_claim} onChange={(e) => set({ groups_claim: e.target.value })} />
+            <Field label='Name on the sign-in button' hint='Shown as "Sign in with …". Empty: single sign-on.'>
+              <input className='input' value={s.provider_name} placeholder='single sign-on' onChange={(e) => set({ provider_name: e.target.value })} />
             </Field>
-            <div className='mt-1 border-t border-line-soft pt-4'>
-              <h3>Permissions from provider groups</h3>
-              <p className='mt-1 text-small text-muted'>
-                Comma-separated groups of the identity provider. Their members get the permission. Zones are shared through the single sign-on groups of each group above.
-              </p>
+            <Field label='Client ID' error={clientIdError}>
+              <input className='input' autoComplete='off' value={s.client_id} onChange={(e) => set({ client_id: e.target.value })} />
+            </Field>
+            <Field label='Client secret' hint={info.client_secret_set ? 'Set. Leave empty to keep it.' : 'Not set.'}>
+              <input className='input' type='password' autoComplete='new-password' value={secret} placeholder={info.client_secret_set ? 'Saved' : ''} onChange={(e) => setSecret(e.target.value)} />
+            </Field>
+          </div>
+          <Field label='Redirect URL' error={redirectError} hint='Register this URL at the provider. It is the address of this controller in the browser, followed by /api/auth/oidc/callback.'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <input
+                className={`input min-w-0 flex-1 font-mono text-sm ${redirectError ? 'invalid' : ''}`}
+                aria-label='Redirect URL'
+                aria-invalid={!!redirectError}
+                value={redirect}
+                onChange={(e) => set({ redirect_url: e.target.value })}
+              />
+              <Button type='button' icon={<CopyIcon />} aria-label='Copy redirect URL' onClick={() => navigator.clipboard.writeText(redirect).then(() => toast('Redirect URL copied'))}>
+                Copy
+              </Button>
             </div>
-            <div className='grid grid-cols-2 gap-4 max-[1000px]:grid-cols-1'>
-              {PERMISSIONS.map((p) => (
-                <Field key={p.id} label={p.label} hint={p.hint}>
-                  <input className='input' value={mapped[p.id]} onChange={(e) => setMapped({ ...mapped, [p.id]: e.target.value })} />
-                </Field>
-              ))}
-            </div>
+          </Field>
+          <Field label='Groups claim' hint='Claim of the ID token with the groups.'>
+            <input className='input max-w-80' value={s.groups_claim} onChange={(e) => set({ groups_claim: e.target.value })} />
+          </Field>
+          <div className='border-t border-kumo-fill pt-4'>
+            <h3 className='text-base font-medium'>Permissions from provider groups</h3>
+            <p className='mt-1 text-sm text-kumo-subtle'>
+              Comma-separated groups of the identity provider. Their members get the permission. Zones are shared through the single sign-on groups of each group above.
+            </p>
+          </div>
+          <div className='grid grid-cols-2 gap-4 max-[1000px]:grid-cols-1'>
+            {PERMISSIONS.map((p) => (
+              <Field key={p.id} label={p.label} hint={p.hint}>
+                <input className='input' value={mapped[p.id]} onChange={(e) => setMapped({ ...mapped, [p.id]: e.target.value })} />
+              </Field>
+            ))}
+          </div>
+          <div className='flex flex-col gap-1.5 border-t border-kumo-fill pt-4'>
             <Toggle checked={s.everyone_viewer} onChange={(v) => set({ everyone_viewer: v })} label='Anyone who signs in is a Cluster viewer' />
-            <p className='-mt-2 text-small text-muted'>
+            <p className='text-sm text-kumo-subtle'>
               {s.everyone_viewer
                 ? 'Everyone the provider signs in can see the whole cluster. The groups above add more.'
                 : 'Only people who get a permission or a group from their provider groups get in. Everyone else sees "not in an allowed group".'}
             </p>
+          </div>
+          <div className='flex flex-col gap-1.5'>
             <Toggle checked={s.local_login} disabled={!canTurnOffLocal && s.local_login} onChange={(v) => set({ local_login: v })} label='Password sign-in' />
-            <p className='-mt-2 text-small text-muted'>
+            <p className='text-sm text-kumo-subtle'>
               {s.local_login
                 ? me.via === 'oidc'
                   ? 'Local users, including admin, can sign in with their password. Turn it off to allow single sign-on only.'
                   : 'Local users, including admin, can sign in with their password. To allow single sign-on only, sign in with single sign-on as a user admin first.'
                 : 'Off: only single sign-on. Passwords can neither be used nor changed, API tokens keep working.'}
             </p>
-            {info.local_login_forced && (
-              <Notice warn>
-                <code>WARREN_LOCAL_LOGIN=on</code> is set on the controller: password sign-in works whatever this switch says. Remove it once single sign-on works again.
-              </Notice>
-            )}
-          </>
-        )}
-        <div className='flex flex-wrap items-center gap-2'>
-          <button className='btn btn-primary' disabled={busy} onClick={save}>
-            {busy ? 'Checking the provider…' : 'Save'}
-          </button>
-        </div>
-      </div>
+          </div>
+          {info.local_login_forced && (
+            <Notice warn>
+              <code>WARREN_LOCAL_LOGIN=on</code> is set on the controller: password sign-in works whatever this switch says. Remove it once single sign-on works again.
+            </Notice>
+          )}
+        </>
+      )}
     </Card>
   );
 }
@@ -452,10 +530,76 @@ const DELETE_TEXT: Record<Deleting['kind'], { title: (l: string) => string; conf
 };
 
 const actionsHead = (
-  <th>
+  <Table.Head className='w-14'>
     <span className='sr-only'>Actions</span>
-  </th>
+  </Table.Head>
 );
+
+function GroupZones({ g, zoneName }: { g: Group; zoneName: (id: string) => string }) {
+  const zs = Object.entries(g.zones);
+  if (!zs.length) return <Dash />;
+  return (
+    <span className='flex flex-wrap gap-1'>
+      {zs.map(([id, l]) => (
+        <Badge key={id} variant='secondary'>
+          {zoneName(id)} · {zoneLevelLabel(l)}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+function GroupMembers({ g, tokens }: { g: Group; tokens: ApiTokenInfo[] }) {
+  if (g.users.length + g.tokens.length + g.sso_groups.length === 0) return <Dash />;
+  const members: { key: string; icon: ReactNode; kind: string; name: string }[] = [
+    ...g.users.map((u) => ({ key: `u:${u}`, icon: <UserIcon />, kind: 'User', name: u })),
+    ...g.tokens.map((id) => ({ key: `t:${id}`, icon: <KeyIcon />, kind: 'API token', name: tokens.find((t) => t.id === id)?.name ?? id })),
+    ...g.sso_groups.map((x) => ({ key: `s:${x}`, icon: <SignInIcon />, kind: 'Single sign-on group', name: x })),
+  ];
+  return (
+    <span className='flex flex-wrap gap-1'>
+      {members.map((m) => (
+        <Badge key={m.key} variant='outline' icon={m.icon}>
+          <span className='sr-only'>{m.kind} </span>
+          {m.name}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+// names aren't unique, fall back to created_at
+function tokenLabel(t: ApiTokenInfo, all: ApiTokenInfo[]) {
+  const same = all.filter((x) => x.name === t.name);
+  if (same.length < 2) return `token ${t.name}`;
+  const created = t.created_at ? new Date(t.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '';
+  return created && same.filter((x) => x.created_at === t.created_at).length === 1 ? `token ${t.name} created ${created}` : `token ${t.name}, ${same.indexOf(t) + 1} of ${same.length}`;
+}
+
+function focusAfterRemoval(menuLabels: string[], fallback: HTMLElement | null) {
+  const go = () => {
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && a !== document.body && a.isConnected) return;
+    for (const l of menuLabels) {
+      const el = [...document.querySelectorAll<HTMLElement>(`button[aria-label="${CSS.escape(`Actions for ${l}`)}"]`)].find((e) => e.offsetParent !== null);
+      if (el) return el.focus();
+    }
+    fallback?.focus();
+  };
+  setTimeout(go, 0);
+  setTimeout(go, 300);
+}
+
+function TokenMenu({ label, onEdit, onRevoke }: { label: string; onEdit: () => void; onRevoke: () => void }) {
+  return (
+    <RowMenu label={label} onEdit={onEdit}>
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item icon={<TrashIcon />} variant='danger' onClick={onRevoke}>
+        Revoke
+      </DropdownMenu.Item>
+    </RowMenu>
+  );
+}
 
 export default function Access() {
   const { me } = useSession();
@@ -470,8 +614,10 @@ export default function Access() {
   const [editGroup, setEditGroup] = useState<Group | null | undefined>(undefined);
   const [del, setDel] = useState<Deleting | null>(null);
   const toast = useToast();
+  const addUserRef = useRef<HTMLButtonElement>(null);
+  const addGroupRef = useRef<HTMLButtonElement>(null);
+  const addTokenRef = useRef<HTMLButtonElement>(null);
   const allGroups = groups.data ?? [];
-  // memberships show on users, tokens and groups alike
   const reloadAll = () => {
     users.reload();
     tokens.reload();
@@ -479,11 +625,28 @@ export default function Access() {
   };
   const zoneName = (id: string) => zones.data?.find((z) => z.id === id)?.name ?? id;
 
+  const userMenu = (u: UserInfo) => (
+    <RowMenu label={`user ${u.username}`} onEdit={() => setEditUser(u)} onDelete={u.username !== 'admin' ? () => setDel({ kind: 'user', id: u.username, label: u.username }) : undefined} />
+  );
+  const userName = (u: UserInfo) => (
+    <>
+      <span className='min-w-0 font-medium wrap-anywhere'>{u.username}</span>
+      {u.username === me.name && <Badge variant='secondary'>You</Badge>}
+    </>
+  );
+  const groupMenu = (g: Group) => <RowMenu label={`group ${g.name}`} onEdit={() => setEditGroup(g)} onDelete={() => setDel({ kind: 'group', id: g.id, label: g.name })} />;
+  const tokenMenu = (t: ApiTokenInfo) => <TokenMenu label={tokenLabel(t, tokens.data ?? [])} onEdit={() => setEditToken(t)} onRevoke={() => setDel({ kind: 'token', id: t.id, label: t.name })} />;
+
   return (
-    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
-      <PageHead title='Users & groups' sub='Global permissions sit on users and API tokens. Groups share zones with their members. Single sign-on users get both from their identity provider groups.' />
+    <Page
+      title='Users & groups'
+      sub='Global permissions sit on users and API tokens. Groups share zones with their members. Single sign-on users get both from their identity provider groups.'
+      docs='users-and-access'
+    >
       <Card
+        id='users'
         title='Local users'
+        flush
         sub={
           <>
             The <code>admin</code> account is the break-glass account: it works while password sign-in is on, and its password can be reset with <code>WARREN_ADMIN_PASSWORD</code>.
@@ -491,206 +654,200 @@ export default function Access() {
         }
         actions={
           passwords && (
-            <button className='btn btn-primary' onClick={() => setEditUser(null)}>
-              <UserPlus /> Add user
-            </button>
+            <Button ref={addUserRef} size='sm' variant='primary' icon={<PlusIcon />} onClick={() => setEditUser(null)}>
+              Add user
+            </Button>
           )
         }
       >
         {!passwords && (
-          <div className='px-5 pt-4'>
+          <div className='px-4 pb-4'>
             <Notice>Password sign-in is turned off under Single sign-on: local users can't sign in and passwords can't be set. Permissions and groups can still be changed.</Notice>
           </div>
         )}
         {!users.data ? (
           <LoadState error={users.error} retry={users.reload} what='the users' />
         ) : (
-          <div className='overflow-x-auto'>
-            <table className='tbl'>
-              <thead>
-                <tr>
-                  <th>Username</th>
-                  <th>Permissions</th>
-                  <th>Groups</th>
-                  <th>Created</th>
-                  {actionsHead}
-                </tr>
-              </thead>
-              <tbody>
-                {users.data.map((u) => (
-                  <tr key={u.username} className='hover:bg-[#fafbfc]'>
-                    <td>
-                      <b>{u.username}</b> {u.username === me.name && <span className='badge'>You</span>}
-                    </td>
-                    <td>
-                      <PermissionBadges permissions={u.permissions} />
-                    </td>
-                    <td className='min-w-32'>
-                      <GroupNames ids={u.groups} groups={allGroups} />
-                    </td>
-                    <td className='text-small text-muted'>{u.created_at ? new Date(u.created_at).toLocaleDateString() : '-'}</td>
-                    <td className='text-right whitespace-nowrap'>
-                      <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Edit ${u.username}`} title='Edit' onClick={() => setEditUser(u)}>
-                        <Pencil />
-                      </button>
-                      {u.username !== 'admin' && (
-                        <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Delete ${u.username}`} title='Delete' onClick={() => setDel({ kind: 'user', id: u.username, label: u.username })}>
-                          <Trash />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <MobileList>
+              {users.data.map((u) => (
+                <MobileItem
+                  key={u.username}
+                  title={userName(u)}
+                  menu={userMenu(u)}
+                  rows={[
+                    ['Permissions', <PermissionBadges permissions={u.permissions} />],
+                    ['Groups', <GroupNames ids={u.groups} groups={allGroups} />],
+                    ['Created', date(u.created_at)],
+                  ]}
+                />
+              ))}
+            </MobileList>
+            <div className='overflow-x-auto border-t border-kumo-fill max-md:hidden'>
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>Username</Table.Head>
+                    <Table.Head>Permissions</Table.Head>
+                    <Table.Head>Groups</Table.Head>
+                    <Table.Head className='w-36'>Created</Table.Head>
+                    {actionsHead}
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {users.data.map((u) => (
+                    <Table.Row key={u.username}>
+                      <Table.Cell>
+                        <span className='flex items-center gap-2'>{userName(u)}</span>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <PermissionBadges permissions={u.permissions} />
+                      </Table.Cell>
+                      <Table.Cell className='min-w-32'>
+                        <GroupNames ids={u.groups} groups={allGroups} />
+                      </Table.Cell>
+                      <Table.Cell className='text-kumo-subtle'>{date(u.created_at)}</Table.Cell>
+                      <Table.Cell className='text-right'>{userMenu(u)}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+            </div>
+          </>
         )}
       </Card>
 
       <Card
+        id='groups'
         title='Groups'
+        flush
         sub='A group shares zones with its users, API tokens and single sign-on groups, each zone with View, Edit or Manage access.'
         actions={
-          <button className='btn btn-primary' onClick={() => setEditGroup(null)}>
-            <Plus /> Add group
-          </button>
+          <Button ref={addGroupRef} size='sm' variant='primary' icon={<PlusIcon />} onClick={() => setEditGroup(null)}>
+            Add group
+          </Button>
         }
       >
         {!groups.data ? (
           <LoadState error={groups.error} retry={groups.reload} what='the groups' />
         ) : groups.data.length === 0 ? (
-          <Empty icon={<Users />} title='No groups yet'>
+          <Empty icon={<UsersIcon />} title='No groups yet'>
             <p>Add a group to let people work on some zones only.</p>
           </Empty>
         ) : (
-          <div className='overflow-x-auto'>
-            <table className='tbl'>
-              <thead>
-                <tr>
-                  <th>Group</th>
-                  <th>Zones</th>
-                  <th>Members</th>
-                  {actionsHead}
-                </tr>
-              </thead>
-              <tbody>
-                {groups.data.map((g) => {
-                  const zs = Object.entries(g.zones);
-                  const userNames = g.users.join(', ');
-                  const tokenNames = g.tokens.map((id) => tokens.data?.find((t) => t.id === id)?.name ?? id).join(', ');
-                  const hasMembers = g.users.length + g.tokens.length + g.sso_groups.length > 0;
-                  return (
-                    <tr key={g.id} className='hover:bg-[#fafbfc]'>
-                      <td className='min-w-40'>
-                        <b>{g.name}</b>
-                        {g.description && <div className='text-small text-muted'>{g.description}</div>}
-                      </td>
-                      <td>
-                        {zs.length ? (
-                          <span className='flex flex-wrap gap-1'>
-                            {zs.map(([id, l]) => (
-                              <span key={id} className='badge'>
-                                {zoneName(id)} · {zoneLevelLabel(l)}
-                              </span>
-                            ))}
-                          </span>
-                        ) : (
-                          none
-                        )}
-                      </td>
-                      <td>
-                        {hasMembers ? (
-                          <span className='flex flex-wrap gap-1'>
-                            {g.users.length > 0 && (
-                              <span className='badge' title={userNames}>
-                                <User /> {g.users.length} {g.users.length === 1 ? 'user' : 'users'}
-                              </span>
-                            )}
-                            {g.tokens.length > 0 && (
-                              <span className='badge' title={tokenNames}>
-                                <KeyRound /> {g.tokens.length} {g.tokens.length === 1 ? 'token' : 'tokens'}
-                              </span>
-                            )}
-                            {g.sso_groups.map((x) => (
-                              <span key={x} className='badge' title='Single sign-on group'>
-                                <LogIn /> {x}
-                              </span>
-                            ))}
-                          </span>
-                        ) : (
-                          none
-                        )}
-                      </td>
-                      <td className='text-right whitespace-nowrap'>
-                        <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Edit ${g.name}`} title='Edit' onClick={() => setEditGroup(g)}>
-                          <Pencil />
-                        </button>
-                        <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Delete ${g.name}`} title='Delete' onClick={() => setDel({ kind: 'group', id: g.id, label: g.name })}>
-                          <Trash />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <MobileList>
+              {groups.data.map((g) => (
+                <MobileItem
+                  key={g.id}
+                  title={<span className='min-w-0 wrap-anywhere'>{g.name}</span>}
+                  menu={groupMenu(g)}
+                  rows={[
+                    ...(g.description ? ([['Description', g.description]] as [string, ReactNode][]) : []),
+                    ['Zones', <GroupZones g={g} zoneName={zoneName} />],
+                    ['Members', <GroupMembers g={g} tokens={tokens.data ?? []} />],
+                  ]}
+                />
+              ))}
+            </MobileList>
+            <div className='overflow-x-auto border-t border-kumo-fill max-md:hidden'>
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>Group</Table.Head>
+                    <Table.Head>Zones</Table.Head>
+                    <Table.Head>Members</Table.Head>
+                    {actionsHead}
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {groups.data.map((g) => (
+                    <Table.Row key={g.id}>
+                      <Table.Cell className='min-w-40'>
+                        <span className='block font-medium'>{g.name}</span>
+                        {g.description && <span className='block text-sm text-kumo-subtle'>{g.description}</span>}
+                      </Table.Cell>
+                      <Table.Cell>
+                        <GroupZones g={g} zoneName={zoneName} />
+                      </Table.Cell>
+                      <Table.Cell>
+                        <GroupMembers g={g} tokens={tokens.data ?? []} />
+                      </Table.Cell>
+                      <Table.Cell className='text-right'>{groupMenu(g)}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+            </div>
+          </>
         )}
       </Card>
 
       <Card
+        id='tokens'
         title='API tokens'
+        flush
         sub='Everything the UI does is available through the REST API. Tokens get permissions and groups like users.'
         actions={
-          <button className='btn btn-primary' onClick={() => setEditToken(null)}>
-            <KeyRound /> Create token
-          </button>
+          <Button ref={addTokenRef} size='sm' variant='primary' icon={<PlusIcon />} onClick={() => setEditToken(null)}>
+            Create token
+          </Button>
         }
       >
         {!tokens.data ? (
           <LoadState error={tokens.error} retry={tokens.reload} what='the API tokens' />
         ) : tokens.data.length === 0 ? (
-          <Empty icon={<KeyRound />} title='No API tokens' />
+          <Empty icon={<KeyIcon />} title='No API tokens yet'>
+            <p>Create a token to use the REST API from scripts, e.g. Ansible or Terraform.</p>
+          </Empty>
         ) : (
-          <div className='overflow-x-auto'>
-            <table className='tbl'>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Permissions</th>
-                  <th>Groups</th>
-                  <th>Created</th>
-                  <th>Last used</th>
-                  {actionsHead}
-                </tr>
-              </thead>
-              <tbody>
-                {tokens.data.map((t) => (
-                  <tr key={t.id} className='hover:bg-[#fafbfc]'>
-                    <td>
-                      <b>{t.name}</b>
-                    </td>
-                    <td>
-                      <PermissionBadges permissions={t.permissions} />
-                    </td>
-                    <td className='min-w-32'>
-                      <GroupNames ids={t.groups} groups={allGroups} />
-                    </td>
-                    <td className='text-small text-muted'>{new Date(t.created_at).toLocaleDateString()}</td>
-                    <td className='text-small text-muted'>{timeAgo(t.last_used)}</td>
-                    <td className='text-right whitespace-nowrap'>
-                      <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Edit ${t.name}`} title='Edit' onClick={() => setEditToken(t)}>
-                        <Pencil />
-                      </button>
-                      <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Revoke ${t.name}`} title='Revoke' onClick={() => setDel({ kind: 'token', id: t.id, label: t.name })}>
-                        <Trash />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <MobileList>
+              {tokens.data.map((t) => (
+                <MobileItem
+                  key={t.id}
+                  title={<span className='min-w-0 wrap-anywhere'>{t.name}</span>}
+                  menu={tokenMenu(t)}
+                  rows={[
+                    ['Permissions', <PermissionBadges permissions={t.permissions} />],
+                    ['Groups', <GroupNames ids={t.groups} groups={allGroups} />],
+                    ['Created', date(t.created_at)],
+                    ['Last used', timeAgo(t.last_used)],
+                  ]}
+                />
+              ))}
+            </MobileList>
+            <div className='overflow-x-auto border-t border-kumo-fill max-md:hidden'>
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>Name</Table.Head>
+                    <Table.Head>Permissions</Table.Head>
+                    <Table.Head>Groups</Table.Head>
+                    <Table.Head className='w-32'>Created</Table.Head>
+                    <Table.Head className='w-32'>Last used</Table.Head>
+                    {actionsHead}
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {tokens.data.map((t) => (
+                    <Table.Row key={t.id}>
+                      <Table.Cell className='font-medium'>{t.name}</Table.Cell>
+                      <Table.Cell>
+                        <PermissionBadges permissions={t.permissions} />
+                      </Table.Cell>
+                      <Table.Cell className='min-w-32'>
+                        <GroupNames ids={t.groups} groups={allGroups} />
+                      </Table.Cell>
+                      <Table.Cell className='text-kumo-subtle'>{date(t.created_at)}</Table.Cell>
+                      <Table.Cell className='text-kumo-subtle'>{timeAgo(t.last_used)}</Table.Cell>
+                      <Table.Cell className='text-right'>{tokenMenu(t)}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+            </div>
+          </>
         )}
       </Card>
 
@@ -707,14 +864,37 @@ export default function Access() {
           confirmLabel={DELETE_TEXT[del.kind].confirm}
           onClose={() => setDel(null)}
           onConfirm={async () => {
+            const menuLabels = (list: string[], i: number) => [list[i + 1], list[i - 1]].filter((l): l is string => !!l);
+            const neighbours =
+              del.kind === 'user'
+                ? menuLabels(
+                    (users.data ?? []).map((u) => `user ${u.username}`),
+                    (users.data ?? []).findIndex((u) => u.username === del.id)
+                  )
+                : del.kind === 'group'
+                  ? menuLabels(
+                      (groups.data ?? []).map((g) => `group ${g.name}`),
+                      (groups.data ?? []).findIndex((g) => g.id === del.id)
+                    )
+                  : menuLabels(
+                      (tokens.data ?? []).map((t) =>
+                        tokenLabel(
+                          t,
+                          (tokens.data ?? []).filter((x) => x.id !== del.id)
+                        )
+                      ),
+                      (tokens.data ?? []).findIndex((t) => t.id === del.id)
+                    );
+            const fallback = { user: addUserRef, group: addGroupRef, token: addTokenRef }[del.kind].current;
             await api.del(DELETE_TEXT[del.kind].path(del.id));
             toast(DELETE_TEXT[del.kind].done(del.label));
-            reloadAll();
+            await Promise.all([users.reload(), tokens.reload(), groups.reload()]);
+            focusAfterRemoval(neighbours, fallback);
           }}
         >
           {DELETE_TEXT[del.kind].body}
         </Confirm>
       )}
-    </div>
+    </Page>
   );
 }

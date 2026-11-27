@@ -146,14 +146,13 @@ impl Metrics {
 
 pub struct Telemetry {
     pub node: String,
-    // true on the controller, nodes fill the outbox instead
     aggregate: bool,
     log: Mutex<VecDeque<Entry>>,
     log_cap: usize,
     series: Mutex<BTreeMap<i64, Bucket>>,
     outbox_log: Mutex<Vec<Entry>>,
     outbox_series: Mutex<BTreeMap<i64, Bucket>>,
-    // set by load(), nothing gets queued for the db before that
+    // Set by load(), nothing gets queued for the db before that
     persist: AtomicBool,
     unsaved_log: Mutex<Vec<Entry>>,
     unsaved_minutes: Mutex<BTreeSet<i64>>,
@@ -286,7 +285,7 @@ impl Telemetry {
             }
             log.push_back(e);
         }
-        // reports come in batches, keep the log sorted by time
+        // reports come in batches
         if log.len() > 1
             && !log
                 .iter()
@@ -467,6 +466,7 @@ impl Telemetry {
             })
             .filter(|e| f.status.as_deref().is_none_or(|s| e.status == s))
             .filter(|e| f.node.as_deref().is_none_or(|n| e.node == n))
+            .skip(f.offset.unwrap_or(0))
             .take(f.limit.unwrap_or(200).min(2000))
             .cloned()
             .collect()
@@ -519,6 +519,7 @@ pub struct LogFilter {
     pub node: Option<String>,
     pub before: Option<DateTime<Utc>>,
     pub limit: Option<usize>,
+    pub offset: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -568,5 +569,30 @@ mod tests {
         assert_eq!(names, ["c.example", "b.example"]);
         let total: u64 = again.series(5).iter().map(|b| b.total).sum();
         assert_eq!(total, 3);
+    }
+
+    #[test]
+    fn query_pages_with_offset() {
+        let t = Telemetry::new("dns1", true, 100);
+        for i in 0..5 {
+            t.record(entry(&format!("q{i}.example"), "upstream"));
+        }
+        t.record(entry("ad.example", "blocked"));
+        let names = |f: LogFilter| t.query(&f).into_iter().map(|e| e.name).collect::<Vec<_>>();
+        let page = |limit, offset| LogFilter {
+            status: Some("upstream".into()),
+            limit: Some(limit),
+            offset: Some(offset),
+            ..Default::default()
+        };
+        assert_eq!(names(page(2, 0)), ["q4.example", "q3.example"]);
+        assert_eq!(names(page(2, 2)), ["q2.example", "q1.example"]);
+        assert_eq!(names(page(10, 4)), ["q0.example"]);
+        assert!(names(page(10, 5)).is_empty());
+        let all = LogFilter {
+            offset: Some(1),
+            ..Default::default()
+        };
+        assert_eq!(names(all).len(), 5);
     }
 }

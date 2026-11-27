@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import { Button } from '@cloudflare/kumo';
+import { DownloadSimpleIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { api, download } from '../api';
-import { Card, Confirm, FileButton, Notice, PageHead, errMsg, useCan, useToast } from '../components/ui';
+import { Card, Confirm, FileButton, Notice, Page, errMsg, useCan, useToast } from '../components/ui';
 
 export default function Backup() {
   const admin = useCan('cluster_admin');
@@ -9,31 +10,31 @@ export default function Backup() {
   const [pending, setPending] = useState<{ name: string; data: unknown } | null>(null);
 
   return (
-    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
-      <PageHead
-        title='Backup & restore'
-        sub='The backup holds the complete replicated configuration: zones, records, forwarders, upstreams, lists, rules and settings. Users, API tokens and secrets are not included.'
-      />
+    <Page
+      title='Backup & restore'
+      sub='The backup holds the complete replicated configuration: zones, records, forwarders, upstreams, lists, rules and settings. Users, API tokens and secrets are not included.'
+      docs='backup-and-restore'
+    >
       <Card
         title='Export configuration'
         sub='Download one JSON file. A new controller restored from it answers exactly like the old one.'
-        actions={
+        footer={
           admin && (
-            <button className='btn' onClick={() => download('/api/backup', 'warrendns-backup.json').catch((e) => toast(errMsg(e), true))}>
-              <Download /> Download backup
-            </button>
+            <Button icon={<DownloadSimpleIcon />} onClick={() => download('/api/backup', 'warrendns-backup.json').catch((e) => toast(errMsg(e), true))}>
+              Download backup
+            </Button>
           )
         }
       >
-        {!admin && <p className='px-5 py-4 text-[13px] leading-[1.45] text-muted'>Downloading and restoring a backup needs the Cluster admin permission.</p>}
+        {!admin && <Notice>Downloading and restoring a backup needs the Cluster admin permission.</Notice>}
       </Card>
       {admin && (
         <Card
           title='Restore configuration'
           sub='Replaces the entire configuration on every node with the contents of a backup file.'
-          actions={
+          footer={
             <FileButton
-              className='btn btn-danger'
+              icon={<UploadSimpleIcon />}
               accept='.json,application/json'
               onFile={async (f) => {
                 try {
@@ -43,13 +44,11 @@ export default function Backup() {
                 }
               }}
             >
-              <Upload /> Choose backup file
+              Choose backup file
             </FileButton>
           }
         >
-          <div className='p-5'>
-            <Notice>Nodes rebuild themselves from the controller automatically; restoring is only needed for the controller.</Notice>
-          </div>
+          <Notice>Nodes rebuild themselves from the controller automatically; restoring is only needed for the controller.</Notice>
         </Card>
       )}
       {pending && (
@@ -66,9 +65,9 @@ export default function Backup() {
             }
           }}
         >
-          All current zones, records, rules and settings are replaced by the contents of <b>{pending.name}</b> on every node.
+          All current zones, records, rules and settings are replaced by the contents of <b className='font-medium text-kumo-default'>{pending.name}</b> on every node.
         </Confirm>
       )}
-    </div>
+    </Page>
   );
 }

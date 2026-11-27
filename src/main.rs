@@ -53,7 +53,7 @@ fn env(name: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-// VAR or VAR_FILE for docker secrets
+// docker secrets: VAR or VAR_FILE
 fn env_secret(name: &str) -> Option<String> {
     env(name).or_else(|| {
         env(&format!("{name}_FILE"))
@@ -170,8 +170,6 @@ fn main() -> anyhow::Result<()> {
         .block_on(run())
 }
 
-// docker HEALTHCHECK. /healthz on the metrics port, or with metrics off
-// just check whether web, DNS or DoT takes connections
 fn healthcheck() -> anyhow::Result<()> {
     use std::io::{Read, Write};
     use std::time::Duration;
@@ -229,7 +227,7 @@ async fn run() -> anyhow::Result<()> {
         None => {
             let saved = match setup::load(&db)? {
                 Some(s) => s,
-                // installs from before the wizard existed, keep running as controller
+                // installs from before the wizard, stay controller
                 None if store::Store::exists(&db)? => {
                     let s = setup::Saved {
                         role: "controller".into(),
@@ -242,7 +240,7 @@ async fn run() -> anyhow::Result<()> {
                     s
                 }
                 None => {
-                    // keep /healthz up while the wizard runs or docker marks the container unhealthy
+                    // Keep /healthz up during the wizard or docker marks the container unhealthy
                     let (stop_health, health) = match cfg.metrics_listen {
                         Some(addr) => {
                             let (tx, rx) = tokio::sync::oneshot::channel::<()>();
@@ -330,7 +328,6 @@ async fn run() -> anyhow::Result<()> {
     };
     let (legacy, legacy_file) = match &controller_certs {
         Some(c) => {
-            // controller never had the file but an old node turned controller might
             let _ = std::fs::remove_file(&legacy_file);
             (c.legacy_bundle(), None)
         }
@@ -366,6 +363,7 @@ async fn run() -> anyhow::Result<()> {
         tokio::spawn(async move { axum::serve(listener, app).await });
     }
 
+    let mut controller_analytics = None;
     if is_controller {
         let join_token = match cfg.join_token.clone() {
             Some(t) => t,
@@ -408,9 +406,15 @@ async fn run() -> anyhow::Result<()> {
         );
         tokio::spawn(acme.clone().run());
         tokio::spawn(updater.clone().check_loop());
-        let analytics =
-            analytics::Analytics::new(&db, store.clone(), registry.clone(), cfg.telemetry_off)?;
+        let analytics = analytics::Analytics::new(
+            &db,
+            store.clone(),
+            registry.clone(),
+            &node_name,
+            cfg.telemetry_off,
+        )?;
         tokio::spawn(analytics.clone().run());
+        controller_analytics = Some(analytics.clone());
         tokio::spawn(cluster::controller_self_report(
             local.clone(),
             engine.clone(),
@@ -507,6 +511,9 @@ async fn run() -> anyhow::Result<()> {
     ));
     shutdown_signal().await;
     tracing::info!("shutting down");
+    if let Some(a) = controller_analytics {
+        a.bye().await;
+    }
     Ok(())
 }
 

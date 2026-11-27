@@ -1,8 +1,11 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, FileUp, RefreshCw, Trash, Upload } from 'lucide-react';
+import { Badge, Button, LinkButton, Table } from '@cloudflare/kumo';
+import { ArrowClockwiseIcon, DownloadSimpleIcon, FileArrowUpIcon, TrashIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { api, type CertInfo, type HostCertInfo, type TlsInfo } from '../api';
-import { Card, Confirm, Field, FileButton, FormError, LoadState, Modal, Notice, PageHead, ReadOnlyNotice, Toggle, errMsg, sentence, useCan, useLoad, useToast } from '../components/ui';
+import { Card, Confirm, Dash, Field, FileButton, FormError, LoadState, Modal, Notice, Page, ReadOnlyNotice, SaveFooter, Toggle, errMsg, sentence, useCan, useLoad, useToast } from '../components/ui';
+
+const DOCS = 'guides/dns-over-tls';
 
 const day = (s: string) => new Date(s).toLocaleDateString();
 const when = (s: string) => new Date(s).toLocaleString();
@@ -10,12 +13,12 @@ const when = (s: string) => new Date(s).toLocaleString();
 function timeLeft(c: CertInfo) {
   const ms = new Date(c.not_after).getTime() - Date.now();
   const days = Math.floor(ms / 86_400_000);
-  if (ms < 0) return <span className='badge danger'>Expired</span>;
+  if (ms < 0) return <Badge variant='error'>Expired</Badge>;
   const total = new Date(c.not_after).getTime() - new Date(c.not_before).getTime();
-  // renewal kicks in at 1/3 left, warn below 1/4
-  const cls = ms < total / 4 ? 'warn' : 'ok';
-  if (days < 2) return <span className={`badge ${cls}`}>{Math.max(1, Math.floor(ms / 3_600_000))} h left</span>;
-  return <span className={`badge ${cls}`}>{days} days left</span>;
+  // Renewal starts at 1/3 left, warn below 1/4
+  const variant = ms < total / 4 ? 'warning' : 'success';
+  if (days < 2) return <Badge variant={variant}>{Math.max(1, Math.floor(ms / 3_600_000))} h left</Badge>;
+  return <Badge variant={variant}>{days} days left</Badge>;
 }
 
 const lifetime = (c: CertInfo) => Math.round((new Date(c.not_after).getTime() - new Date(c.not_before).getTime()) / 86_400_000);
@@ -25,13 +28,13 @@ const lines = (s: string) => s.split(/[\s,]+/).filter(Boolean);
 function PemField({ label, placeholder, accept, value, onChange }: { label: string; placeholder: string; accept: string; value: string; onChange: (v: string) => void }) {
   const id = useId();
   return (
-    <div className='flex min-w-0 flex-col gap-1.25'>
-      <div className='flex min-h-7 items-center justify-between gap-2'>
-        <label htmlFor={id} className='text-small font-semibold text-muted'>
+    <div className='flex min-w-0 flex-col gap-2'>
+      <div className='flex min-h-8 items-center justify-between gap-2'>
+        <label htmlFor={id} className='text-base font-medium'>
           {label}
         </label>
-        <FileButton className='btn btn-ghost btn-sm' accept={accept} onFile={(f) => f.text().then(onChange)}>
-          <FileUp /> Choose file
+        <FileButton icon={<FileArrowUpIcon />} accept={accept} onFile={(f) => f.text().then(onChange)}>
+          Choose file
         </FileButton>
       </div>
       <textarea id={id} className='input text-xs' rows={9} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
@@ -74,18 +77,18 @@ function UploadModal({ host, onClose, onDone }: { host: HostCertInfo; onClose: (
       wide
       footer={
         <>
-          <button className='btn' type='button' onClick={onClose}>
+          <Button type='button' onClick={onClose}>
             Cancel
-          </button>
-          <button className='btn btn-primary' disabled={busy || !chain.trim()} onClick={upload}>
-            <Upload /> Upload certificate
-          </button>
+          </Button>
+          <Button variant='primary' icon={<UploadSimpleIcon />} disabled={!chain.trim()} loading={busy} onClick={upload}>
+            Upload certificate
+          </Button>
         </>
       }
     >
       <FormError>{error}</FormError>
-      <p className='text-[13px] leading-[1.45] text-muted'>
-        <button type='button' className='text-primary hover:underline' onClick={() => downloadCsr(host.name).catch((e) => setError(errMsg(e)))}>
+      <p className='leading-normal text-kumo-subtle'>
+        <button type='button' className='cursor-pointer text-kumo-link hover:underline' onClick={() => downloadCsr(host.name).catch((e) => setError(errMsg(e)))}>
           Download the signing request
         </button>{' '}
         of {host.name}, have your CA sign it and paste the certificate followed by its intermediate certificates (PEM). No private key: it stays on {host.name}. Let's Encrypt leaves a host with an uploaded
@@ -98,20 +101,43 @@ function UploadModal({ host, onClose, onDone }: { host: HostCertInfo; onClose: (
 
 function CertStatus({ h, acmeOn }: { h: HostCertInfo; acmeOn: boolean }) {
   const a = h.acme;
-  if (a?.running) return <span className='text-small text-muted'>Requesting…</span>;
+  if (a?.running) return <Badge variant='info'>Requesting…</Badge>;
   if (acmeOn && a?.last_error && h.certificate?.source !== 'upload')
     return (
-      <span className='text-small text-danger' title={a.last_attempt ? `Last attempt ${when(a.last_attempt)}` : undefined}>
+      <span className='text-kumo-danger'>
         {sentence(a.last_error)}
+        {a.last_attempt && <span className='text-kumo-subtle'> · Last attempt {when(a.last_attempt)}</span>}
       </span>
     );
   if (!h.certificate) {
-    if (!h.names.length) return <span className='text-small text-faint'>No names</span>;
-    if (acmeOn && a?.waiting) return <span className='text-small text-muted'>{sentence(a.waiting)}</span>;
-    return <span className='text-small text-faint'>None, self-signed</span>;
+    if (!h.names.length) return <span className='text-kumo-subtle'>No names</span>;
+    if (acmeOn && a?.waiting) return <span className='text-kumo-subtle'>{sentence(a.waiting)}</span>;
+    return <span className='text-kumo-subtle'>None, self-signed</span>;
   }
-  if (h.serving === h.certificate.fingerprint) return <span className='badge ok'>Serving</span>;
-  return <span className='badge warn'>{h.online ? 'Updating' : 'Offline'}</span>;
+  if (h.serving === h.certificate.fingerprint)
+    return (
+      <Badge variant='success' appearance='dot'>
+        Serving
+      </Badge>
+    );
+  return (
+    <Badge variant='warning' appearance='dot'>
+      {h.online ? 'Updating' : 'Offline'}
+    </Badge>
+  );
+}
+
+function DefTable({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className='overflow-hidden rounded-lg ring ring-kumo-hairline'>
+      {rows.map(([k, v]) => (
+        <div key={k} className='grid grid-cols-[minmax(110px,160px)_1fr] gap-3 border-b border-kumo-fill px-3 py-2 last:border-b-0 even:bg-kumo-elevated max-sm:grid-cols-1 max-sm:gap-0.5'>
+          <dt className='font-medium text-kumo-subtle'>{k}</dt>
+          <dd className='min-w-0'>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 function HostsCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
@@ -129,90 +155,86 @@ function HostsCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
     }
   };
   return (
-    <Card title='Certificates' sub='Every host has its own key, made on the host. Only certificates and signing requests travel through the cluster.'>
-      <div className='overflow-x-auto'>
-        <table className='tbl'>
-          <thead>
-            <tr>
-              <th>Host</th>
-              <th>Names</th>
-              <th>Certificate</th>
-              <th>Status</th>
+    <Card title='Certificates' docs={DOCS} flush sub='Every host has its own key, made on the host. Only certificates and signing requests travel through the cluster.'>
+      {info.certificates.map((h) => {
+        const c = h.certificate;
+        return (
+          <div key={h.name} className='flex flex-col gap-3 border-t border-kumo-fill p-4'>
+            <div className='flex flex-wrap items-center gap-x-3 gap-y-2'>
+              <h3 className='flex min-w-0 flex-1 items-baseline gap-2'>
+                <span className='font-semibold wrap-anywhere'>{h.name}</span>
+                <span className='text-sm font-normal text-kumo-subtle'>{h.role}</span>
+              </h3>
               {admin && (
-                <th>
-                  <span className='sr-only'>Actions</span>
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {info.certificates.map((h) => (
-              <tr key={h.name}>
-                <td>
-                  <b>{h.name}</b> <span className='text-faint'>{h.role}</span>
-                </td>
-                <td className='min-w-45 font-mono text-small wrap-anywhere'>{h.names.length ? h.names.join(', ') : <span className='text-faint'>-</span>}</td>
-                <td className='text-small'>
-                  {h.certificate ? (
-                    <div className='flex flex-col gap-0.5'>
-                      <span>
-                        {h.certificate.source === 'acme' ? "Let's Encrypt" : 'Uploaded'} {timeLeft(h.certificate)}
-                      </span>
-                      <span className='text-faint'>
-                        {h.certificate.issuer || '-'}, valid for {lifetime(h.certificate)} days, until {day(h.certificate.not_after)}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className='text-faint'>-</span>
+                <div className='flex items-center gap-1'>
+                  {info.acme.enabled && c?.source !== 'upload' && (
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      shape='square'
+                      icon={<ArrowClockwiseIcon />}
+                      aria-label={`Renew ${h.name}`}
+                      title="Request a new certificate from Let's Encrypt"
+                      disabled={h.acme?.running}
+                      onClick={() => act(() => api.post(`/api/tls/acme/renew?host=${encodeURIComponent(h.name)}`), `Requesting a certificate for ${h.name}`)}
+                    />
                   )}
-                </td>
-                <td>
-                  <CertStatus h={h} acmeOn={info.acme.enabled} />
-                </td>
-                {admin && (
-                  <td className='text-right whitespace-nowrap'>
-                    {info.acme.enabled && h.certificate?.source !== 'upload' && (
-                      <button
-                        className='btn btn-ghost btn-sm btn-icon'
-                        aria-label={`Renew ${h.name}`}
-                        title="Request a new certificate from Let's Encrypt"
-                        disabled={h.acme?.running}
-                        onClick={() => act(() => api.post(`/api/tls/acme/renew?host=${encodeURIComponent(h.name)}`), `Requesting a certificate for ${h.name}`)}
-                      >
-                        <RefreshCw />
-                      </button>
-                    )}
-                    <button
-                      className='btn btn-ghost btn-sm btn-icon'
-                      aria-label={`Download the signing request of ${h.name}`}
-                      title='Download the signing request (CSR)'
-                      disabled={!h.csr}
-                      onClick={() => downloadCsr(h.name).catch((e) => toast(errMsg(e), true))}
-                    >
-                      <Download />
-                    </button>
-                    <button
-                      className='btn btn-ghost btn-sm btn-icon'
-                      aria-label={`Upload a certificate for ${h.name}`}
-                      title='Upload a certificate signed by your CA'
-                      disabled={!h.csr}
-                      onClick={() => setUpload(h)}
-                    >
-                      <Upload />
-                    </button>
-                    {h.certificate && (
-                      <button className='btn btn-ghost btn-sm btn-icon' aria-label={`Remove the certificate of ${h.name}`} title='Remove the certificate' onClick={() => setRemoving(h)}>
-                        <Trash />
-                      </button>
-                    )}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className='px-5 py-4 text-[13px] leading-[1.45] text-muted'>
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    shape='square'
+                    icon={<DownloadSimpleIcon />}
+                    aria-label={`Download the signing request of ${h.name}`}
+                    title='Download the signing request (CSR)'
+                    disabled={!h.csr}
+                    onClick={() => downloadCsr(h.name).catch((e) => toast(errMsg(e), true))}
+                  />
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    shape='square'
+                    icon={<UploadSimpleIcon />}
+                    aria-label={`Upload a certificate for ${h.name}`}
+                    title='Upload a certificate signed by your CA'
+                    disabled={!h.csr}
+                    onClick={() => setUpload(h)}
+                  />
+                  {c && <Button variant='ghost' size='sm' shape='square' icon={<TrashIcon />} aria-label={`Remove the certificate of ${h.name}`} title='Remove the certificate' onClick={() => setRemoving(h)} />}
+                </div>
+              )}
+            </div>
+            <DefTable
+              rows={[
+                ['Status', <CertStatus key='s' h={h} acmeOn={info.acme.enabled} />],
+                ['Names', h.names.length ? <span className='font-mono text-sm wrap-anywhere'>{h.names.join(', ')}</span> : <Dash />],
+                [
+                  'Certificate',
+                  c ? (
+                    <span className='flex flex-wrap items-center gap-2'>
+                      {c.source === 'acme' ? "Let's Encrypt" : 'Uploaded'} {timeLeft(c)}
+                    </span>
+                  ) : (
+                    <Dash />
+                  ),
+                ],
+                ...(c
+                  ? ([
+                      ['Issuer', c.issuer || <Dash />],
+                      [
+                        'Valid',
+                        <>
+                          {day(c.not_before)} – {day(c.not_after)} <span className='text-kumo-subtle'>({lifetime(c)} days)</span>
+                        </>,
+                      ],
+                      ['SHA-256', <span className='block font-mono text-sm wrap-anywhere'>{c.fingerprint}</span>],
+                    ] as [string, ReactNode][])
+                  : []),
+              ]}
+            />
+          </div>
+        );
+      })}
+      <p className='border-t border-kumo-fill px-4 py-3 text-sm text-kumo-subtle'>
         Removing a node from the cluster makes its key worthless: its Let's Encrypt certificate is revoked. An uploaded certificate has to be revoked at the CA that signed it.
       </p>
       {upload && <UploadModal host={upload} onClose={() => setUpload(null)} onDone={onDone} />}
@@ -236,7 +258,9 @@ function NamesCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
   const [shared, setShared] = useState(info.names.shared.join('\n'));
   const [own, setOwn] = useState<Record<string, string>>(Object.fromEntries(info.certificates.map((h) => [h.name, h.own_names.join('\n')])));
   const [busy, setBusy] = useState(false);
-  const same = (a: string[], b: string[]) => a.join('\n').toLowerCase() === b.join('\n').toLowerCase();
+  // server drops repeated names anyway
+  const uniq = (a: string[]) => [...new Set(a.map((n) => n.toLowerCase()))].join('\n');
+  const same = (a: string[], b: string[]) => uniq(a) === uniq(b);
   const dirty = !same(lines(shared), info.names.shared) || info.certificates.some((h) => !same(lines(own[h.name] ?? ''), h.own_names));
   const save = async () => {
     setBusy(true);
@@ -255,21 +279,28 @@ function NamesCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
     <Card
       title='Names'
       sub='What the certificates are valid for. One per line, a wildcard like *.example.com is allowed.'
-      actions={
+      footer={
         admin && (
-          <button className='btn btn-primary' disabled={!dirty || busy} onClick={save}>
-            Save
-          </button>
+          <SaveFooter
+            id='tls-names-status'
+            dirty={dirty}
+            busy={busy}
+            onSave={save}
+            onDiscard={() => {
+              setShared(info.names.shared.join('\n'));
+              setOwn(Object.fromEntries(info.certificates.map((h) => [h.name, h.own_names.join('\n')])));
+            }}
+          />
         )
       }
     >
-      <div className='grid grid-cols-2 gap-4 px-5 py-4.5 max-[1000px]:grid-cols-1'>
+      <div className='grid grid-cols-2 gap-4 max-sm:grid-cols-1'>
         <Field label='On every host' hint='One name for clients that resolves to all hosts, e.g. dns.example.com.'>
-          <textarea className='input font-mono' rows={3} disabled={!admin} placeholder='dns.example.com' value={shared} onChange={(e) => setShared(e.target.value)} />
+          <textarea className='input' rows={3} disabled={!admin} placeholder='dns.example.com' value={shared} onChange={(e) => setShared(e.target.value)} />
         </Field>
         {info.certificates.map((h) => (
           <Field key={h.name} label={`Only on ${h.name}`} hint={h.role === 'controller' ? 'e.g. the name you open the web interface with.' : undefined}>
-            <textarea className='input font-mono' rows={2} disabled={!admin} placeholder={`${h.name}.example.com`} value={own[h.name] ?? ''} onChange={(e) => setOwn({ ...own, [h.name]: e.target.value })} />
+            <textarea className='input' rows={3} disabled={!admin} placeholder={`${h.name}.example.com`} value={own[h.name] ?? ''} onChange={(e) => setOwn({ ...own, [h.name]: e.target.value })} />
           </Field>
         ))}
       </div>
@@ -287,11 +318,21 @@ function LetsEncrypt({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
   const [shortLived, setShortLived] = useState(a.short_lived);
   const [busy, setBusy] = useState(false);
   const running = Object.values(a.hosts).some((s) => s.running);
+  const dirty = email.trim() !== a.email || !!token.trim() || staging !== a.staging || shortLived !== a.short_lived;
+  const emailError = email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter an email address like you@example.com.' : undefined;
+  const tokenError = !a.token_set && !token.trim() && (a.enabled || dirty) ? 'Enter a Cloudflare API token.' : undefined;
+  const canSave = (a.enabled ? dirty : !!(token.trim() || a.token_set)) && !emailError && !tokenError;
+  const discard = () => {
+    setEmail(a.email);
+    setToken('');
+    setStaging(a.staging);
+    setShortLived(a.short_lived);
+  };
 
   const save = async () => {
     setBusy(true);
     try {
-      await api.put('/api/tls/acme', { email, staging, short_lived: shortLived, cloudflare_token: token || null });
+      await api.put('/api/tls/acme', { email: email.trim(), staging, short_lived: shortLived, cloudflare_token: token.trim() || null });
       setToken('');
       toast("Let's Encrypt settings saved, requesting the certificates. This takes up to a few minutes per host.");
       onDone();
@@ -312,80 +353,96 @@ function LetsEncrypt({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
   };
 
   return (
-    <Card title="Let's Encrypt" sub={a.enabled ? 'On: requests and renews the certificate of every host.' : 'Off. Once on, it requests and renews the certificate of every host.'}>
-      <div className='flex flex-col gap-4 px-5 py-4.5'>
-        <p className='text-[13px] leading-[1.45] text-muted'>
-          Each host sends a signing request for its names, the controller proves that you own them with a temporary TXT record created through the Cloudflare API and gets the certificate. Nothing has to be
-          reachable from the internet, and no host's key ever leaves it.
-        </p>
-        <div className='grid grid-cols-2 gap-4 max-[1000px]:grid-cols-1'>
-          <Field
-            label='Cloudflare API token'
-            hint={
-              <>
-                Needs <b>Zone → DNS → Edit</b> and <b>Zone → Zone → Read</b> for the domain. Stored on the controller only.
-              </>
-            }
-          >
-            <input
-              className='input'
-              type='password'
-              autoComplete='off'
-              disabled={!admin}
-              placeholder={a.token_set ? 'Saved. Leave empty to keep it.' : ''}
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-          </Field>
-          <Field label='Email (optional)' hint="Let's Encrypt writes here about problems with your account.">
-            <input className='input' type='email' disabled={!admin} value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
-        </div>
-        <Toggle checked={shortLived} disabled={!admin} onChange={setShortLived} label="Short-lived certificates (about 6 days, renewed every few days): a removed host's certificate dies by itself" />
-        <Toggle checked={staging} disabled={!admin} onChange={setStaging} label="Use the Let's Encrypt test server (its certificates are not trusted)" />
-        {a.enabled && a.short_lived && info.certificates.some((h) => h.certificate?.source === 'acme' && lifetime(h.certificate) > 10) && (
-          <Notice warn>
-            Some hosts have certificates valid for {Math.max(...info.certificates.filter((h) => h.certificate?.source === 'acme').map((h) => lifetime(h.certificate!)))} days, not short-lived ones: they were
-            issued before short-lived certificates were turned on, or the server doesn't offer them. They're renewed when a third of their lifetime is left, and a removed host's certificate stays valid until it
-            is revoked.
-          </Notice>
-        )}
-        {a.revocations.some((r) => !r.gave_up) && (
-          <Notice warn>
-            Waiting to revoke{' '}
-            {a.revocations
-              .filter((r) => !r.gave_up)
-              .map((r) => `the certificate of ${r.host}`)
-              .join(', ')}
-            {a.revocations.some((r) => !r.gave_up && r.last_error) && `: ${a.revocations.find((r) => !r.gave_up && r.last_error)?.last_error}`}. Tried again after a minute, then with longer pauses up to 6
-            hours.
-          </Notice>
-        )}
-        {a.revocations
-          .filter((r) => r.gave_up)
-          .map((r) => (
-            <Notice key={r.fingerprint} warn>
-              Let's Encrypt refused to revoke the certificate of {r.host} (SHA-256 {r.fingerprint.slice(0, 16)}…): {r.last_error}. It stays valid until it expires.
-            </Notice>
-          ))}
-        {admin && (
-          <div className='flex flex-wrap items-center gap-2'>
-            <button className='btn btn-primary' disabled={busy} onClick={save}>
-              {a.enabled ? 'Save and request again' : 'Save and request certificates'}
-            </button>
+    <Card
+      title="Let's Encrypt"
+      docs={DOCS}
+      actions={
+        a.enabled ? (
+          <Badge variant='success' appearance='dot'>
+            On
+          </Badge>
+        ) : (
+          <Badge variant='neutral' appearance='dot'>
+            Off
+          </Badge>
+        )
+      }
+      sub={a.enabled ? 'On: requests and renews the certificate of every host.' : 'Off. Once on, it requests and renews the certificate of every host.'}
+      footer={
+        admin && (
+          <>
             {a.enabled && (
-              <>
-                <button className='btn' disabled={running} onClick={() => act(() => api.post('/api/tls/acme/renew'), 'Requesting new certificates')}>
-                  <RefreshCw /> Renew all now
-                </button>
-                <button className='btn' onClick={() => act(() => api.del('/api/tls/acme'), 'Automatic renewal turned off')}>
-                  Turn off renewal
-                </button>
-              </>
+              <span className='mr-auto flex flex-wrap gap-2'>
+                <Button onClick={() => act(() => api.del('/api/tls/acme'), 'Automatic renewal turned off')}>Turn off renewal</Button>
+                <Button icon={<ArrowClockwiseIcon />} disabled={running} onClick={() => act(() => api.post('/api/tls/acme/renew'), 'Requesting new certificates')}>
+                  Renew all now
+                </Button>
+              </span>
             )}
-          </div>
-        )}
+            <Button disabled={!dirty || busy} onClick={discard}>
+              Discard
+            </Button>
+            <Button variant='primary' loading={busy} disabled={!canSave} onClick={save}>
+              {a.enabled ? 'Save and request again' : 'Save and request certificates'}
+            </Button>
+          </>
+        )
+      }
+    >
+      <p className='text-sm text-kumo-subtle'>
+        Each host sends a signing request for its names, the controller proves that you own them with a temporary TXT record created through the Cloudflare API and gets the certificate. Nothing has to be
+        reachable from the internet, and no host's key ever leaves it.
+      </p>
+      <div className='grid grid-cols-2 gap-4 max-sm:grid-cols-1'>
+        <Field
+          label='Cloudflare API token'
+          error={tokenError}
+          hint={
+            <>
+              Needs <b className='font-medium'>Zone → DNS → Edit</b> and <b className='font-medium'>Zone → Zone → Read</b> for the domain. Stored on the controller only.
+            </>
+          }
+        >
+          <input
+            className='input'
+            type='password'
+            autoComplete='off'
+            disabled={!admin}
+            placeholder={a.token_set ? 'Saved. Leave empty to keep it.' : ''}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </Field>
+        <Field label='Email' optional error={emailError} hint="Let's Encrypt writes here about problems with your account.">
+          <input className='input' type='email' disabled={!admin} value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
       </div>
+      <Toggle checked={shortLived} disabled={!admin} onChange={setShortLived} label="Short-lived certificates (about 6 days, renewed every few days): a removed host's certificate dies by itself" />
+      <Toggle checked={staging} disabled={!admin} onChange={setStaging} label="Use the Let's Encrypt test server (its certificates are not trusted)" />
+      {a.enabled && a.short_lived && info.certificates.some((h) => h.certificate?.source === 'acme' && lifetime(h.certificate) > 10) && (
+        <Notice warn>
+          Some hosts have certificates valid for {Math.max(...info.certificates.filter((h) => h.certificate?.source === 'acme').map((h) => lifetime(h.certificate!)))} days, not short-lived ones: they were
+          issued before short-lived certificates were turned on, or the server doesn't offer them. They're renewed when a third of their lifetime is left, and a removed host's certificate stays valid until it
+          is revoked.
+        </Notice>
+      )}
+      {a.revocations.some((r) => !r.gave_up) && (
+        <Notice warn>
+          Waiting to revoke{' '}
+          {a.revocations
+            .filter((r) => !r.gave_up)
+            .map((r) => `the certificate of ${r.host}`)
+            .join(', ')}
+          {a.revocations.some((r) => !r.gave_up && r.last_error) && `: ${a.revocations.find((r) => !r.gave_up && r.last_error)?.last_error}`}. Tried again after a minute, then with longer pauses up to 6 hours.
+        </Notice>
+      )}
+      {a.revocations
+        .filter((r) => r.gave_up)
+        .map((r) => (
+          <Notice key={r.fingerprint} warn>
+            Let's Encrypt refused to revoke the certificate of {r.host} (SHA-256 {r.fingerprint.slice(0, 16)}…): {r.last_error}. It stays valid until it expires.
+          </Notice>
+        ))}
     </Card>
   );
 }
@@ -416,32 +473,40 @@ function WebCard({ info, onDone }: { info: TlsInfo; onDone: () => void }) {
     <Card
       title='Web interface'
       sub='Which certificate browsers see on the web port of each host.'
-      actions={
+      footer={
         admin && (
-          <button className='btn btn-primary' disabled={!dirty || busy} onClick={save}>
-            Save
-          </button>
+          <SaveFooter
+            id='tls-web-status'
+            dirty={dirty}
+            busy={busy}
+            onSave={save}
+            onDiscard={() => {
+              setEnabled(info.web.enabled);
+              setUrl(info.web.url);
+            }}
+          />
         )
       }
     >
-      <div className='flex flex-col gap-4 px-5 py-4.5'>
-        <Toggle checked={enabled} disabled={!admin} onChange={setEnabled} label="Use each host's certificate for the web interface and the redirect page of nodes" />
-        {info.web.controller_file && (
-          <Notice>
-            The controller has its own certificate file (<code>WARREN_TLS_CERT</code>), which it keeps using instead.
-          </Notice>
-        )}
+      <Toggle checked={enabled} disabled={!admin} onChange={setEnabled} label="Use each host's certificate for the web interface and the redirect page of nodes" />
+      {info.web.controller_file && (
+        <Notice>
+          The controller has its own certificate file (<code>WARREN_TLS_CERT</code>), which it keeps using instead.
+        </Notice>
+      )}
+      <div className='grid grid-cols-2 gap-4 max-sm:grid-cols-1'>
         <Field
-          label='Controller address for browsers (optional)'
+          label='Controller address for browsers'
+          optional
           hint='Nodes send browsers to this address instead of the one they joined with, so the certificate matches. How nodes connect to the controller does not change.'
         >
-          <input className='input max-w-130 font-mono' disabled={!admin} placeholder={example} value={url} onChange={(e) => setUrl(e.target.value)} />
+          <input className='input font-mono' disabled={!admin} placeholder={example} value={url} onChange={(e) => setUrl(e.target.value)} />
         </Field>
-        <p className='text-[13px] leading-[1.45] text-muted'>
-          A certificate is only valid for its names. Open the interface by name, e.g. <span className='font-mono break-all'>{example}</span>, not by IP address. The name has to be on the controller's
-          certificate and resolve to the controller.
-        </p>
       </div>
+      <p className='text-sm text-kumo-subtle'>
+        A certificate is only valid for its names. Open the interface by name, e.g. <span className='font-mono wrap-anywhere'>{example}</span>, not by IP address. The name has to be on the controller's
+        certificate and resolve to the controller.
+      </p>
     </Card>
   );
 }
@@ -457,8 +522,7 @@ export default function TlsPage() {
   const shared = data.names.shared.find((n) => !n.startsWith('*.'));
 
   return (
-    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
-      <PageHead title='TLS certificates' sub='Every host has its own key and certificate. DNS over TLS (port 853) uses it, and the web interface can too.' />
+    <Page title='TLS certificates' sub='Every host has its own key and certificate. DNS over TLS (port 853) uses it, and the web interface can too.' docs={DOCS}>
       <ReadOnlyNotice />
 
       {data.legacy && (
@@ -466,9 +530,9 @@ export default function TlsPage() {
           title='Moving to one certificate per host'
           actions={
             admin && (
-              <button className='btn btn-danger' onClick={() => setDroppingLegacy(true)}>
-                <Trash /> Delete it now
-              </button>
+              <Button size='sm' variant='secondary-destructive' icon={<TrashIcon />} onClick={() => setDroppingLegacy(true)}>
+                Delete it now
+              </Button>
             )
           }
           sub={
@@ -484,70 +548,79 @@ export default function TlsPage() {
 
       <Card
         title='DNS over TLS'
-        sub='Hosts that answer DNS over TLS and the certificate they serve.'
+        docs={DOCS}
+        flush
+        sub={
+          <>
+            Hosts that answer DNS over TLS and the certificate they serve.
+            {shared && dotHosts.length > 0 && (
+              <>
+                {' '}
+                Point clients at <span className='font-mono text-kumo-default'>{shared}</span> (Android: Settings → Network → Private DNS). That name has to resolve to the hosts below, e.g. with A records in a
+                local zone.
+              </>
+            )}
+            {dotHosts.length === 0 && (
+              <>
+                {' '}
+                No host serves DNS over TLS yet. Turn it on under <Link to='/nodes#protocols'>Nodes → Protocols &amp; web port</Link>.
+              </>
+            )}
+          </>
+        }
         actions={
-          <Link className='btn' to='/nodes#protocols'>
+          <LinkButton href='/nodes#protocols' variant='secondary' size='sm'>
             Choose hosts
-          </Link>
+          </LinkButton>
         }
       >
-        {shared && dotHosts.length > 0 && (
-          <p className='px-5 py-4 text-[13px] leading-[1.45] text-muted'>
-            Point clients at <span className='font-mono'>{shared}</span> (Android: Settings → Network → Private DNS). That name has to resolve to the hosts below, e.g. with A records in a local zone.
-          </p>
-        )}
-        {dotHosts.length === 0 && (
-          <p className='px-5 py-4 text-[13px] text-muted'>
-            No host serves DNS over TLS yet. Turn it on under <Link to='/nodes#protocols'>Nodes → Protocols &amp; web port</Link>.
-          </p>
-        )}
         {dotHosts.length > 0 && (
-          <div className='overflow-x-auto'>
-            <table className='tbl'>
-              <thead>
-                <tr>
-                  <th>Host</th>
-                  <th>Listening on</th>
-                  <th>Certificate</th>
-                </tr>
-              </thead>
-              <tbody>
+          <div className='overflow-x-auto border-t border-kumo-fill'>
+            <Table>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Host</Table.Head>
+                  <Table.Head>Listening on</Table.Head>
+                  <Table.Head>Certificate</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {dotHosts.map((n) => {
                   const own = certOf(n.name);
                   return (
-                    <tr key={n.name}>
-                      <td>
-                        <b>{n.name}</b> <span className='text-faint'>{n.role}</span>
-                      </td>
-                      <td className='font-mono text-small'>
+                    <Table.Row key={n.name}>
+                      <Table.Cell>
+                        <span className='font-medium'>{n.name}</span> <span className='text-sm text-kumo-subtle'>{n.role}</span>
+                      </Table.Cell>
+                      <Table.Cell className='font-mono text-sm'>
                         {!n.dot ? (
-                          <span className='text-faint'>Needs an update</span>
+                          <span className='text-kumo-subtle'>Needs an update</span>
                         ) : n.dot.error ? (
-                          <span className='text-danger'>{sentence(n.dot.error)}</span>
+                          <span className='text-kumo-danger'>{sentence(n.dot.error)}</span>
                         ) : n.dot.listening.length ? (
                           n.dot.listening.join(', ')
                         ) : (
-                          <span className='text-faint'>Starting…</span>
+                          <span className='text-kumo-subtle'>Starting…</span>
                         )}
-                      </td>
-                      <td>
+                      </Table.Cell>
+                      <Table.Cell>
                         {!n.dot ? (
-                          <span className='text-faint'>-</span>
+                          <Dash />
                         ) : !n.dot.fingerprint ? (
-                          <span className='badge warn'>Self-signed</span>
+                          <Badge variant='warning'>Self-signed</Badge>
                         ) : n.dot.fingerprint === own?.fingerprint ? (
-                          <span className='badge ok'>Own</span>
+                          <Badge variant='success'>Own</Badge>
                         ) : n.dot.fingerprint === data.legacy?.fingerprint ? (
-                          <span className='badge warn'>Old shared</span>
+                          <Badge variant='warning'>Old shared</Badge>
                         ) : (
-                          <span className='badge warn'>Updating</span>
+                          <Badge variant='warning'>Updating</Badge>
                         )}
-                      </td>
-                    </tr>
+                      </Table.Cell>
+                    </Table.Row>
                   );
                 })}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </div>
         )}
       </Card>
@@ -575,6 +648,6 @@ export default function TlsPage() {
           Hosts without their own certificate go back to their self-signed one right away.{data.legacy?.source === 'acme' ? ' The certificate is revoked.' : ''}
         </Confirm>
       )}
-    </div>
+    </Page>
   );
 }

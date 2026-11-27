@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 
-// shipped with the binary on purpose, so it can be read without internet access
-export const PRIVACY_UPDATED = '8 December 2026';
+// bundled so it can be read offline
+export const PRIVACY_UPDATED = '9 December 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className='flex flex-col gap-2'>
-      <h3>{title}</h3>
+      <h3 className='font-semibold'>{title}</h3>
       {children}
     </section>
   );
@@ -14,8 +14,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function PrivacyPolicy({ host }: { host: string }) {
   return (
-    <div className='flex flex-col gap-5 text-[13.5px] leading-[1.55] [&_li]:ml-5 [&_li]:list-disc [&_p]:m-0 [&_ul]:m-0 [&_ul]:flex [&_ul]:flex-col [&_ul]:gap-1'>
-      <p className='text-muted'>Last updated: {PRIVACY_UPDATED}</p>
+    <div className='flex flex-col gap-5 leading-normal [&_li]:ml-5 [&_li]:list-disc [&_p]:m-0 [&_ul]:m-0 [&_ul]:flex [&_ul]:flex-col [&_ul]:gap-1'>
+      <p className='text-kumo-subtle'>Last updated: {PRIVACY_UPDATED}</p>
 
       <Section title='Who is responsible'>
         <p>
@@ -25,17 +25,18 @@ export function PrivacyPolicy({ host }: { host: string }) {
       </Section>
 
       <Section title='What is sent'>
-        <p>While usage statistics are on, the controller sends one event per online server to {host} about a minute after it starts and then once a day. Nodes send nothing themselves. Each event contains:</p>
+        <p>
+          While usage statistics are on, the controller sends one event per server to {host} shortly after it starts and then once a day, and one more event when it stops. Nodes send nothing themselves. The
+          start and daily events contain:
+        </p>
         <ul>
           <li>the server's role (controller or node) and WarrenDNS version</li>
           <li>operating system name and version, and kernel version</li>
           <li>the number of servers in the cluster</li>
-          <li>
-            an anonymous id of the cluster and of the server, and a session id that changes daily. They are hashes of a random id that never leaves your controller and can't be turned back into it or into a
-            server name
-          </li>
-          <li>fixed technical fields of the statistics software (language "en", debug flag, SDK version)</li>
+          <li>an anonymous id of the cluster and of the server. They are hashes of a random id that never leaves your controller and can't be turned back into it or into a server name</li>
+          <li>whether it is a development build</li>
         </ul>
+        <p>The event when the controller stops contains only the anonymous id of the controller and how long it ran.</p>
         <p>
           No host names, IP addresses, domain names, records, user names, e-mail addresses, queries or configuration are sent. <em>Show what is sent</em> on the Settings page shows the exact content of the next
           report.
@@ -44,8 +45,8 @@ export function PrivacyPolicy({ host }: { host: string }) {
 
       <Section title='Your IP address'>
         <p>
-          Like any web server, the statistics server sees the IP address the request comes from. It is used to derive the country and region and an anonymous visitor id, which are stored with the event. The IP
-          address itself is not stored with the statistics. Our reverse proxy keeps it in its access log for up to 14 days to detect abuse and errors, then the log is deleted.
+          Like any web server, the statistics server sees the IP address the request comes from. It is used to derive the country, region, city, approximate coordinates and an anonymous device id, which are
+          stored with the event. The IP address itself is not stored with the statistics. Our reverse proxy keeps it in its access log for up to 14 days to detect abuse and errors, then the log is deleted.
         </p>
       </Section>
 
@@ -58,7 +59,7 @@ export function PrivacyPolicy({ host }: { host: string }) {
 
       <Section title='Where it is stored and for how long'>
         <p>
-          The statistics run on our own server (self-hosted Aptabase) in a data center of 1blu GmbH in Germany, which processes the data only on our behalf. The data is not passed on to anyone else, not sold
+          The statistics run on our own server (self-hosted OpenPanel) in a data center of 1blu GmbH in Germany, which processes the data only on our behalf. The data is not passed on to anyone else, not sold
           and not transferred outside the EU. Events are kept for 5 years, then deleted.
         </p>
       </Section>

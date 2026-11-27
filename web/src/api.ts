@@ -1,4 +1,4 @@
-// same as src/perms.rs
+// keep in sync with src/perms.rs
 export type Permission = 'cluster_admin' | 'cluster_viewer' | 'user_admin' | 'zone_admin';
 export type ZoneLevel = 'view' | 'edit' | 'manage';
 
@@ -22,11 +22,9 @@ export interface Caller {
   name: string;
   via: string;
   permissions: Permission[];
-  // zone id -> level from the caller's groups
   zones: Record<string, ZoneLevel>;
 }
 
-// same rules as Perms in src/perms.rs
 export function can(me: Caller, p: Permission) {
   return me.permissions.includes(p) || (p === 'cluster_viewer' && me.permissions.includes('cluster_admin'));
 }
@@ -44,7 +42,6 @@ export function atLeast(l: ZoneLevel | null, need: ZoneLevel) {
   return rank(l) >= rank(need);
 }
 
-// zones page: anyone who sees at least one zone, or could create one
 export function seesZones(me: Caller) {
   return can(me, 'cluster_viewer') || can(me, 'zone_admin') || Object.keys(me.zones).length > 0;
 }
@@ -62,7 +59,6 @@ export interface OidcSettings {
   client_id: string;
   redirect_url: string;
   groups_claim: string;
-  // identity-provider groups that grant each permission
   permission_groups: Partial<Record<Permission, string[]>>;
   everyone_viewer: boolean;
   local_login: boolean;
@@ -135,7 +131,6 @@ export interface ServingStatus {
 }
 
 export interface HostListeners {
-  // false: removed or not joined yet
   online: boolean;
   name: string;
   role: string;
@@ -205,7 +200,6 @@ export interface ZoneSummary {
   updated_at: string;
 }
 
-// override: only the names/types we have records for, rest goes upstream
 export type ZoneMode = 'authoritative' | 'override';
 
 export interface DnsRecord {
@@ -441,11 +435,9 @@ export interface JoinRequest {
   address: string;
   requested_at: string;
   status: 'pending' | 'approved' | 'rejected';
-  // member with this name already exists, approving replaces it
   replaces?: string;
 }
 
-// certs from the admin's own CA that a removed node still has the key for
 export interface RevokeAtCa {
   fingerprint: string;
   names: string[];
@@ -516,7 +508,6 @@ export interface ApiTokenInfo {
   id: string;
   name: string;
   permissions: Permission[];
-  // group ids
   groups: string[];
   created_at: string;
   last_used: string | null;
@@ -525,7 +516,6 @@ export interface ApiTokenInfo {
 export interface UserInfo {
   username: string;
   permissions: Permission[];
-  // group ids
   groups: string[];
   created_at: string | null;
 }
@@ -534,17 +524,14 @@ export interface Group {
   id: string;
   name: string;
   description: string;
-  // identity-provider groups whose members are in this group
   sso_groups: string[];
   zones: Record<string, ZoneLevel>;
-  // usernames
   users: string[];
-  // token ids
   tokens: string[];
   created_at: string;
 }
 
-// same as MIN_PASSWORD in src/auth.rs
+// MIN_PASSWORD in src/auth.rs
 export const MIN_PASSWORD = 10;
 
 export class ApiError extends Error {
@@ -559,6 +546,8 @@ let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
 }
+
+export const ZONES_CHANGED = 'warren:zones-changed';
 
 async function request<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
   const headers: Record<string, string> = { 'X-Requested-With': 'warrendns' };
@@ -592,6 +581,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw = fa
     if (!msg) msg = res.statusText || `Request failed (HTTP ${res.status})`;
     throw new ApiError(res.status, msg.length > 500 ? `${msg.slice(0, 500)}…` : msg);
   }
+  if (method !== 'GET' && path.startsWith('/api/zones')) window.dispatchEvent(new Event(ZONES_CHANGED));
   if (res.status === 204 || res.status === 202 || res.status === 201) return undefined as T;
   return (raw ? res.text() : res.json()) as Promise<T>;
 }
@@ -665,7 +655,9 @@ export function nodeUpdatable(n: NodeInfo): boolean {
   return !!n.update && !n.update.blocked && n.update.state.phase !== 'running';
 }
 
-export const DOCS_URL = 'https://docs.warrendns.net/docs';
+export const APP_VERSION = __WARREN_VERSION__;
+
+export const DOCS_URL = `https://docs.warrendns.net/docs${APP_VERSION ? `/${APP_VERSION}` : ''}`;
 
 export function updateDocsUrl(n: NodeInfo): string {
   const section: Partial<Record<UpdateMethod, string>> = { apt: 'packages', dnf: 'packages', binary: 'standalone-binary', docker: 'docker' };

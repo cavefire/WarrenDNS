@@ -1,8 +1,7 @@
-// stops at the first failing step, screenshot + server log go to out/
-//   E2E_HEADFUL=1    show the browser
-//   E2E_SLOWMO=50    ms between browser actions
-//   WARREN_BIN=...   default target/release/warrendns
-//   CHROME=...
+// E2E_HEADFUL=1    show the browser
+// E2E_SLOWMO=50    ms between browser actions
+// WARREN_BIN=...   default target/release/warrendns
+// CHROME=...
 import fs from 'node:fs';
 import path from 'node:path';
 import tls from 'node:tls';
@@ -11,13 +10,13 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { startInstance, signCsr } from './lib/instance.mjs';
 import { fakeUpstream, query } from './lib/dns.mjs';
-import { button, card, click, field, fill, goto, install, noText, row, seeText, select, tab, toast, type } from './lib/ui.mjs';
+import { button, card, click, field, fill, goto, install, menuItem, noText, row, seeText, select, tab, toast, type } from './lib/ui.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, 'out');
 const BIN = process.env.WARREN_BIN || path.join(here, '../../target/release/warrendns');
 const PORTS = { web: 27443, dns: 27353, dot: 27853, metrics: 27153 };
-const UPSTREAM = '127.0.0.1:27354'; // fake upstream
+const UPSTREAM = '127.0.0.1:27354';
 const UPSTREAM_ANSWER = '192.0.2.99';
 const PASSWORD = 'e2e-password-123';
 const ZONE = 'e2e.test';
@@ -35,7 +34,7 @@ function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-// config changes take a second or two to reach the DNS server
+// Config changes take a sec or two to reach the DNS server
 async function eventually(fn, timeoutMs = 8000) {
   const end = Date.now() + timeoutMs;
   for (;;) {
@@ -125,7 +124,7 @@ async function step(name, fn) {
   }
 }
 
-// known bug, failing doesn't fail the suite. Make it a normal step once it passes
+// known bug, doesn't fail the suite
 async function knownBug(name, bug, fn) {
   process.stdout.write(`  ${name} ... `);
   try {
@@ -179,26 +178,26 @@ async function main() {
     await seeText(page, 'The passwords do not match.');
     await type(page, 'Repeat the password', PASSWORD);
     await click(page, 'Create cluster');
-    // server turns into the controller in-process, wizard then goes to /login
     await page.waitForFunction(() => location.pathname === '/login' && document.querySelector('#p'), { timeout: 30_000 });
   });
 
   await step('Sign in', async () => {
     await page.type('#p', 'wrong-password');
     await click(page, 'Sign in');
-    await page.waitForFunction(() => document.querySelector('.text-danger')?.innerText, { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('[role=alert]')?.innerText, { timeout: 10_000 });
     await fill(await page.$('#p'), '');
     await page.type('#p', PASSWORD);
     await click(page, 'Sign in');
-    await page.waitForSelector('nav[aria-label="Main"]');
-    await seeText(page, 'admin', { scope: '#main-nav' });
+    await page.waitForSelector('#main-nav');
+    await page.waitForSelector('button[aria-label^="Account menu, signed in as admin"]');
   });
 
   await step('Every page of the sidebar loads', async () => {
-    const links = await page.$$eval('nav[aria-label="Main"] a', (as) => as.map((a) => [a.getAttribute('href'), a.textContent.trim()]));
+    const links = await page.$$eval('#main-nav a[href^="/"]', (as) => as.map((a) => [a.getAttribute('href'), a.textContent.trim()]));
     assert(links.length >= 15, `expected the full sidebar, got ${links.length} links`);
     for (const [href, label] of links) {
-      await (await page.$(`nav[aria-label="Main"] a[href="${href}"]`)).click();
+      // nav groups may be collapsed, click the link itself
+      await page.$eval(`#main-nav a[href="${href}"]`, (a) => a.click());
       await page.waitForFunction((href) => location.pathname === href, {}, href);
       const h1 = await page.waitForFunction(() => !document.querySelector('main .animate-spin') && document.querySelector('main h1')?.textContent, { timeout: 10_000 }).catch(() => null);
       assert(h1, `page ${href} (${label}) did not finish loading`);
@@ -209,11 +208,11 @@ async function main() {
   await step('Upstream resolvers: use the fake upstream only', async () => {
     await goto(page, url('/upstreams'));
     await click(page, 'Add upstream');
-    await type(page, 'Name', 'e2e fake upstream', { scope: '[role=dialog]' });
-    await select(page, 'Protocol', 'udp', { scope: '[role=dialog]' });
-    await type(page, 'Priority', 1, { scope: '[role=dialog]' });
-    await type(page, 'Address', UPSTREAM, { scope: '[role=dialog]' });
-    await click(page, 'Save', { scope: '[role=dialog]' });
+    await type(page, 'Name', 'e2e fake upstream', { scope: '[role=dialog], [role=alertdialog]' });
+    await select(page, 'Protocol', 'udp', { scope: '[role=dialog], [role=alertdialog]' });
+    await type(page, 'Priority', 1, { scope: '[role=dialog], [role=alertdialog]' });
+    await type(page, 'Address', UPSTREAM, { scope: '[role=dialog], [role=alertdialog]' });
+    await click(page, 'Save', { scope: '[role=dialog], [role=alertdialog]' });
     await toast(page, 'e2e fake upstream added');
     await row(page, ['e2e fake upstream', UPSTREAM]);
     for (const name of ['Cloudflare (DoH)', 'Quad9 (DoT)']) {
@@ -231,10 +230,10 @@ async function main() {
     await goto(page, url('/zones'));
     await seeText(page, 'No zones yet');
     await click(page, 'Add zone');
-    await type(page, 'Domain', ZONE, { scope: '[role=dialog]' });
-    await click(page, 'Add zone', { scope: '[role=dialog]' });
+    await type(page, 'Domain', ZONE, { scope: '[role=dialog], [role=alertdialog]' });
+    await click(page, 'Add zone', { scope: '[role=dialog], [role=alertdialog]' });
     await toast(page, `Zone ${ZONE} added`);
-    await page.waitForFunction((z) => document.querySelector('h1')?.textContent === z, {}, ZONE);
+    await page.waitForFunction((z) => document.querySelector('h1')?.textContent.endsWith(z), {}, ZONE);
     zoneUrl = new URL(page.url()).pathname;
     await seeText(page, 'No records yet');
   });
@@ -282,16 +281,17 @@ async function main() {
     await click(page, 'Zone settings');
     await select(page, 'Mode', 'override');
     await seeText(page, 'Only the names and record types you add here are answered from this zone.');
-    await click(page, 'Save');
+    await click(page, 'Save changes');
     await toast(page, 'Zone settings saved');
-    await seeText(page, 'Override', { scope: '.badge' });
+    await seeText(page, 'Override', { scope: '[data-kumo-component=Badge]' });
     await expectA(`missing.${ZONE}`, UPSTREAM_ANSWER);
     await expectA(`www.${ZONE}`, '192.0.2.10');
     await click(page, 'DNS records');
-    const text = await (await card(page, 'DNS records')).evaluate((c) => c.querySelector('h2 + *')?.innerText ?? '');
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent.startsWith('DNS records'));
+    const text = await page.$eval('main h1 + p', (p) => p.innerText);
     assert(!/authoritativ/i.test(text) && /upstream/i.test(text), `the record list of an override zone says: "${text}"`);
     await goto(page, url('/zones'));
-    await seeText(page, 'Override', { scope: '.badge' });
+    await seeText(page, 'Override', { scope: '[data-kumo-component=Badge]' });
   });
 
   await step('Nodes: protocols card saves the default', async () => {
@@ -302,13 +302,13 @@ async function main() {
     const dot = (await defaultRow.$$('input[type=checkbox]'))[1];
     assert(!(await dot.evaluate((e) => e.checked)), 'DoT is on by default on a fresh cluster');
     await setToggle(dot, true);
-    await click(page, 'Save', { scope: '#protocols' });
+    await click(page, 'Save changes', { scope: '#protocols' });
     await toast(page, 'Saved, the hosts switch within seconds');
     await row(page, ['e2e', `127.0.0.1:${PORTS.dot}`], { scope: '#protocols' });
     await goto(page, url('/nodes'));
     const again = await row(page, 'Default', { scope: '#protocols' });
     assert(await (await again.$$('input[type=checkbox]'))[1].evaluate((e) => e.checked), 'the DoT default was not saved');
-    await button(page, 'Save', { scope: '#protocols', enabled: false });
+    await button(page, 'Save changes', { scope: '#protocols', enabled: false });
     await eventually(dotFingerprint);
   });
 
@@ -319,24 +319,24 @@ async function main() {
     await noText(page, 'Private key');
 
     const names = await card(page, 'Names');
-    assert(await names.$eval('button', (b) => b.disabled), 'Save on the Names card is enabled with nothing changed');
+    const namesSave = async () => (await names.$$('button')).at(-1);
+    assert(await (await namesSave()).evaluate((b) => b.disabled), 'Save on the Names card is enabled with nothing changed');
     await fill(await field(page, 'On every host'), 'dns.e2e.test');
-    await (await names.$('button')).click();
+    await (await namesSave()).click();
     await toast(page, 'Names saved');
     const iconButton = async (label) => {
-      const sel = `button[aria-label="${label}"]:not([disabled])`;
+      const sel = `button[aria-label="${label}"]:not([disabled]):not([aria-disabled=true])`;
       await page.waitForSelector(sel, { timeout: 20000 });
       return page.$(sel);
     };
-    // reported every 5s
     await iconButton('Download the signing request of e2e');
     const csr = await page.evaluate(async () => (await fetch('/api/tls/hosts/e2e/csr')).text());
     assert(csr.includes('BEGIN CERTIFICATE REQUEST') && !csr.includes('PRIVATE KEY'), `not a signing request: ${csr.slice(0, 80)}`);
     const c = signCsr(OUT, csr, 'dns.e2e.test');
 
     await (await iconButton('Upload a certificate for e2e')).click();
-    await fill(await field(page, 'Certificate chain', { scope: '[role=dialog]' }), c.chainPem);
-    await click(page, 'Upload certificate', { scope: '[role=dialog]' });
+    await fill(await field(page, 'Certificate chain', { scope: '[role=dialog], [role=alertdialog]' }), c.chainPem);
+    await click(page, 'Upload certificate', { scope: '[role=dialog], [role=alertdialog]' });
     await toast(page, 'Certificate for e2e installed');
     const certs = await card(page, 'Certificates');
     await page.waitForFunction((el) => /uploaded/i.test(el.innerText), {}, certs);
@@ -352,7 +352,7 @@ async function main() {
     assert(res === 400, `a broken chain was answered with ${res}`);
 
     await (await iconButton('Remove the certificate of e2e')).click();
-    await click(page, 'Remove', { scope: '[role=dialog]' });
+    await click(page, 'Remove', { scope: '[role=dialog], [role=alertdialog]' });
     await toast(page, 'Certificate for e2e removed');
     await eventually(async () => assert((await dotFingerprint()) === selfSigned, 'DoT still serves the removed certificate'), 15000);
   });
@@ -381,14 +381,13 @@ async function main() {
   await step('API token: create, use and revoke', async () => {
     await goto(page, url('/access'));
     await click(page, 'Create token');
-    await type(page, 'Name', 'e2e-ci', { scope: '[role=dialog]' });
-    // a token with Zone admin may add records to any zone
+    await type(page, 'Name', 'e2e-ci', { scope: '[role=dialog], [role=alertdialog]' });
     await page.evaluate(() => [...document.querySelectorAll('[role=dialog] label')].find((l) => l.textContent.startsWith('Zone admin')).querySelector('input').click());
-    await click(page, 'Create token', { scope: '[role=dialog]' });
+    await click(page, 'Create token', { scope: '[role=dialog], [role=alertdialog]' });
     const code = await page.waitForSelector('[role=dialog] code');
     const token = (await code.evaluate((e) => e.textContent)).trim();
     assert(token.length > 20, `token looks wrong: ${token}`);
-    await click(page, 'Done', { scope: '[role=dialog]' });
+    await click(page, 'Done', { scope: '[role=dialog], [role=alertdialog]' });
     await row(page, ['e2e-ci', 'Zone admin']);
 
     const zones = await apiCall('GET', '/api/zones', { token });
@@ -402,8 +401,9 @@ async function main() {
 
     await goto(page, url('/access'));
     const tr = await row(page, 'e2e-ci');
-    await (await tr.$('button[aria-label^=Revoke]')).click();
-    await click(page, 'Revoke', { scope: '[role=dialog]' });
+    await (await tr.$('button[aria-label="Actions for token e2e-ci"]')).click();
+    await menuItem(page, 'Revoke');
+    await click(page, 'Revoke', { scope: '[role=dialog], [role=alertdialog]' });
     await toast(page, 'Token revoked');
     await noText(page, 'e2e-ci');
     const after = await apiCall('GET', '/api/zones', { token });
@@ -418,8 +418,8 @@ async function main() {
     await type(page, 'Target', 'www');
     await click(page, 'Save');
     const outcome = await page.waitForFunction(() => {
-      if ([...document.querySelectorAll('[role=status] div')].some((t) => t.innerText.includes('CNAME record rel added'))) return 'added';
-      return document.querySelector('main .text-danger')?.innerText ? 'refused' : false;
+      if ([...document.querySelectorAll('[aria-label=Notifications] [role=dialog]')].some((t) => t.innerText.includes('CNAME record rel added'))) return 'added';
+      return document.querySelector('[role=alert]')?.innerText ? 'refused' : false;
     });
     assert((await outcome.jsonValue()) === 'added', 'the CNAME record was refused');
     const r = await query(inst.dns, `rel.${ZONE}`, 'CNAME');
@@ -439,7 +439,7 @@ async function main() {
     await click(page, 'Save changes');
     const msg = await (
       await page.waitForFunction(() => {
-        const t = [...document.querySelectorAll('[role=status] > div')].find((d) => d.className.includes('bg-danger'));
+        const t = [...document.querySelectorAll('[aria-label=Notifications] [role=dialog]')].find((d) => d.querySelector('[data-kumo-part=surface]')?.className.includes('kumo-danger'));
         return t ? { text: t.innerText } : false;
       })
     ).jsonValue();
@@ -452,22 +452,21 @@ async function main() {
     const change = async (current, next) => {
       await type(page, 'Current password', current);
       await type(page, 'New password', next);
-      await type(page, 'New password again', next);
+      await type(page, 'Repeat the new password', next);
       await click(page, 'Change password');
     };
     await change('wrong-password-1', 'e2e-password-456');
     await seeText(page, 'the current password is wrong');
     await change(PASSWORD, 'e2e-password-456');
     await toast(page, 'Password changed');
-    // this browser stays signed in
     assert((await page.evaluate(async () => (await fetch('/api/auth/me')).status)) === 200, 'signed out after changing the password');
-    // back to the old one, later steps sign in with it
     await change('e2e-password-456', PASSWORD);
     await toast(page, 'Password changed');
   });
 
   await step('Sign out', async () => {
-    await click(page, 'Sign out');
+    await (await page.waitForSelector('button[aria-label^="Account menu"]')).click();
+    await menuItem(page, 'Sign out');
     await page.waitForFunction(() => location.pathname === '/login' && document.querySelector('#p'));
     const me = await page.evaluate(async () => (await fetch('/api/auth/me')).status);
     assert(me === 401, `/api/auth/me after signing out: ${me}`);

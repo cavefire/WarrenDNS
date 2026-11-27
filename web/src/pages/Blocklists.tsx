@@ -1,7 +1,9 @@
-import { RefreshCw, ShieldCheck } from 'lucide-react';
+import { cloneElement, useState, type ReactElement, type ReactNode } from 'react';
+import { Badge, Button } from '@cloudflare/kumo';
+import { ArrowClockwiseIcon, ShieldCheckIcon } from '@phosphor-icons/react';
 import { api, fmtNumber, timeAgo, type Blocklist, type ListStatus } from '../api';
 import { CrudCard } from '../components/Crud';
-import { Field, PageHead, Toggle, errMsg, useCan, useLoad, useToast } from '../components/ui';
+import { Dash, Field, Page, Toggle, errMsg, sentence, useCan, useLoad, useToast, fromStart } from '../components/ui';
 
 const SUGGESTED: [string, string][] = [
   ['StevenBlack unified hosts', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts'],
@@ -10,6 +12,28 @@ const SUGGESTED: [string, string][] = [
   ['HaGeZi Multi NORMAL', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/multi.txt'],
 ];
 
+// otherwise the server's "relative URL without a base" shows up
+function urlError(raw: string) {
+  const t = raw.trim();
+  if (!t) return undefined;
+  const fix = 'Enter a full URL starting with https:// or http://, e.g. https://small.oisd.nl/.';
+  if (!/^https?:\/\//i.test(t)) return fix;
+  try {
+    return new URL(t).hostname ? undefined : fix;
+  } catch {
+    return fix;
+  }
+}
+
+function CheckedField({ label, hint, error, children }: { label: ReactNode; hint?: ReactNode; error?: string; children: ReactElement<{ value?: string; onBlur?: () => void }> }) {
+  const [left, setLeft] = useState(() => !!children.props.value);
+  return (
+    <Field label={label} hint={hint} error={left ? error : undefined}>
+      {cloneElement(children, { onBlur: () => setLeft(true) })}
+    </Field>
+  );
+}
+
 export default function Blocklists() {
   const admin = useCan('cluster_admin');
   const toast = useToast();
@@ -17,14 +41,16 @@ export default function Blocklists() {
   const st = (id: string) => status?.find((s) => s.id === id);
 
   return (
-    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
-      <PageHead
-        title='Blocklists'
-        sub='Subscribed lists in hosts, AdGuard/Adblock (||domain^) or plain domain format. Every node downloads them itself and refreshes them on the schedule set in Settings.'
+    <Page
+      title='Blocklists'
+      sub='Subscribed lists in hosts, AdGuard/Adblock (||domain^) or plain domain format. Every node downloads them itself and refreshes them on the schedule set in Settings.'
+      docs='guides/filtering'
+    >
+      <CrudCard<Blocklist>
         actions={
           admin && (
-            <button
-              className='btn'
+            <Button
+              icon={<ArrowClockwiseIcon />}
               onClick={async () => {
                 try {
                   await api.post('/api/blocklists/refresh');
@@ -35,70 +61,65 @@ export default function Blocklists() {
                 }
               }}
             >
-              <RefreshCw /> Refresh now
-            </button>
+              Refresh now
+            </Button>
           )
         }
-      />
-      <CrudCard<Blocklist>
+        valid={(b) => !!b.name.trim() && !!b.url.trim() && !urlError(b.url)}
         path='/api/blocklists'
         title='Subscribed lists'
         addLabel='Add blocklist'
         label={(b) => b.name || 'blocklist'}
+        rowLabel={(b) => `${b.name || 'blocklist'}, ${b.url}`}
         blank={() => ({ id: '', name: '', url: '', enabled: true })}
         toggle={{ get: (b) => b.enabled, set: (b, v) => ({ ...b, enabled: v }) }}
-        emptyIcon={<ShieldCheck />}
-        emptyText={<p>No lists subscribed: only your own block rules apply. Popular choices are listed in the add dialog.</p>}
+        emptyIcon={<ShieldCheckIcon />}
+        emptyText={<p>Until you add a list, only your own block rules apply. The add dialog suggests popular lists.</p>}
         columns={[
-          { label: 'Name', render: (b) => <b>{b.name}</b> },
+          { label: 'Name', render: (b) => <span className='font-medium'>{b.name}</span> },
           {
             label: 'URL',
-            render: (b) => (
-              <span className='block max-w-95 truncate font-mono text-small' title={b.url}>
-                {b.url}
-              </span>
-            ),
+            render: (b) => <span className='block max-w-95 font-mono text-sm wrap-anywhere text-kumo-subtle'>{b.url}</span>,
           },
           {
             label: 'Rules',
-            className: 'num',
+            className: 'tabular-nums',
+            text: (b) => (b.enabled && st(b.id)?.error) || '',
             render: (b) => {
               const s = st(b.id);
-              if (!b.enabled) return <span className='text-faint'>-</span>;
+              if (!b.enabled) return <Dash />;
               if (s?.error)
                 return (
-                  <span className='badge danger' title={s.error}>
-                    Error
+                  <span className='flex max-w-80 flex-col items-start gap-1'>
+                    <Badge variant='error'>Error</Badge>
+                    <span className='text-sm wrap-break-word text-kumo-danger'>{sentence(s.error)}</span>
                   </span>
                 );
-              return s ? fmtNumber(s.rules) : <span className='text-faint'>Loading…</span>;
+              return s ? fmtNumber(s.rules) : <span className='text-kumo-subtle'>Loading…</span>;
             },
           },
           {
             label: 'Updated',
-            render: (b) => (
-              <span className='text-muted text-small' title={st(b.id)?.error ?? ''}>
-                {b.enabled ? timeAgo(st(b.id)?.updated_at) : ''}
-              </span>
-            ),
+            text: () => '',
+            render: (b) => <span className='text-kumo-subtle'>{b.enabled ? timeAgo(st(b.id)?.updated_at) : <Dash />}</span>,
           },
         ]}
         form={(b, set) => (
           <>
             <Field label='Name'>
-              <input className='input' autoFocus value={b.name} onChange={(e) => set({ name: e.target.value })} />
+              <input className='input' autoFocus ref={fromStart} value={b.name} onChange={(e) => set({ name: e.target.value })} />
             </Field>
-            <Field label='URL'>
+            <CheckedField label='URL' error={urlError(b.url)}>
               <input className='input' placeholder='https://…' value={b.url} onChange={(e) => set({ url: e.target.value })} />
-            </Field>
+            </CheckedField>
             {!b.id && (
-              <div className='flex min-w-0 flex-col gap-1.25 [&>label]:text-small [&>label]:font-semibold [&>label]:text-muted'>
-                <span className='text-small font-semibold text-muted'>Suggestions</span>
-                <div className='flex flex-wrap items-center gap-2.5'>
+              <div className='flex min-w-0 flex-col gap-2'>
+                <span className='font-medium'>Suggestions</span>
+                <div className='flex flex-wrap items-center gap-2'>
                   {SUGGESTED.map(([n, u]) => (
-                    <button key={u} type='button' className='btn btn-sm' onClick={() => set({ name: n, url: u })}>
+                    <Button key={u} type='button' size='sm' onClick={() => set({ name: n, url: u })}>
                       {n}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -107,6 +128,6 @@ export default function Blocklists() {
           </>
         )}
       />
-    </div>
+    </Page>
   );
 }

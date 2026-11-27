@@ -8,9 +8,19 @@ WarrenDNS sends anonymous usage statistics, so we know which versions, operating
 
 ## What is sent
 
-About a minute after the controller starts, and then once a day, the controller sends one `heartbeat` event for every host that is online (itself and every node that reported in the last minute). If a report fails, it tries again an hour later. Nodes send nothing themselves and need no internet access for it.
+Only the controller sends usage statistics. Nodes send nothing themselves and need no internet access for it. There are three events:
 
-Each event holds exactly these fields:
+| Event | When | Hosts |
+| --- | --- | --- |
+| `hello` | About 10 seconds after the controller starts | One event for every host the controller knows, including nodes that haven't reported since the restart |
+| `heartbeat` | Once a day after that | One event for every host that is online (the controller and every node that reported in the last minute) |
+| `bye` | When the controller stops | One event for the controller |
+
+If `hello` or `heartbeat` fails, the controller tries again an hour later. `bye` gets 5 seconds and isn't sent again, so a controller that is killed or crashes sends none.
+
+So that `hello` can include the nodes right after a restart, the controller keeps each host's name, role, version and system information in its database. It updates that list at every heartbeat and on shutdown. The list stays on the controller, and only the fields below are sent.
+
+`hello` and `heartbeat` hold exactly these fields:
 
 | Field | Example | Meaning |
 | --- | --- | --- |
@@ -22,59 +32,62 @@ Each event holds exactly these fields:
 | `os_version` | `12` | Operating system version |
 | `kernel` | `Linux 6.1.0-28-amd64` | Kernel name and release (in Docker the host's) |
 | `nodes` | `3` | Number of hosts in the report |
+| `debug` | `false` | `true` only for development builds |
 
-Aptabase also needs a few fixed fields in every event: the OS name and version and the WarrenDNS version again, `locale` (always `en`), `isDebug` and the SDK name, plus a session id. The session id is a hash of a random id of your cluster, the host's name and the date. The random id is created on the first start and never leaves the controller, so the hosts of one cluster can be told apart without their names. `cluster` is a different hash of the same random id, and `host` a hash of the random id and the host's name. Both stay the same, so the hosts of one cluster can be grouped and one host can be followed over time, but neither can be turned back into the random id, the name or the session ids. The session id changes every day. Fields a host couldn't read are sent as `unknown`.
+`bye` holds only `uptime_secs`: how many seconds the controller ran.
 
-The CPU, memory, install type, uptime, the number of zones, records or upstreams, host names, IP addresses, zone names, record contents, user names, e-mail addresses, the query log and the configuration itself are never sent.
+Every event also carries a `profileId`, which is the same value as `host`. The random id behind `cluster` and `host` is created on the first start and never leaves the controller. `cluster` is a hash of that id, and `host` a hash of the id and the host's name. Both stay the same, so the hosts of one cluster can be grouped and one host can be followed over time, but neither can be turned back into the random id or the name. Fields a host couldn't read are sent as `unknown`.
 
-The _Settings_ page shows exactly what the next report will send under _Show what is sent_. This example is from a cluster with a controller and one node:
+The CPU, memory, install type, host uptime, the number of zones, records or upstreams, host names, IP addresses, zone names, record contents, user names, e-mail addresses, the query log and the configuration itself are never sent.
+
+The _Settings_ page shows exactly what will be sent under _Show what is sent_. This example is from a cluster with a controller and one node:
 
 ```json
 [
   {
-    "timestamp": "2026-10-03T18:29:35.132Z",
-    "sessionId": "9f6a546f-5877-a4bb-5053-89d00ba2d33c",
-    "eventName": "heartbeat",
-    "systemProps": {
-      "isDebug": false,
-      "locale": "en",
-      "osName": "Debian GNU/Linux",
-      "osVersion": "12",
-      "appVersion": "1.4.0",
-      "sdkVersion": "warrendns@1.4.0"
-    },
-    "props": {
-      "cluster": "3f9c2a71d04be8e5",
-      "host": "b71e04c9a2d35f80",
-      "kernel": "Linux 6.1.0-28-amd64",
-      "nodes": 2,
-      "os": "Debian GNU/Linux",
-      "os_version": "12",
-      "role": "controller",
-      "version": "1.4.0"
+    "type": "track",
+    "payload": {
+      "name": "hello",
+      "profileId": "b71e04c9a2d35f80",
+      "properties": {
+        "cluster": "3f9c2a71d04be8e5",
+        "debug": false,
+        "host": "b71e04c9a2d35f80",
+        "kernel": "Linux 6.1.0-28-amd64",
+        "nodes": 2,
+        "os": "Debian GNU/Linux",
+        "os_version": "12",
+        "role": "controller",
+        "version": "1.4.0"
+      }
     }
   },
   {
-    "timestamp": "2026-10-03T18:29:35.132Z",
-    "sessionId": "bf7a606a-88fb-ae65-f2da-eb670d270f1b",
-    "eventName": "heartbeat",
-    "systemProps": {
-      "isDebug": false,
-      "locale": "en",
-      "osName": "Debian GNU/Linux",
-      "osVersion": "12",
-      "appVersion": "1.4.0",
-      "sdkVersion": "warrendns@1.4.0"
-    },
-    "props": {
-      "cluster": "3f9c2a71d04be8e5",
-      "host": "5c93ad17e8f20b46",
-      "kernel": "Linux 6.1.0-28-amd64",
-      "nodes": 2,
-      "os": "Debian GNU/Linux",
-      "os_version": "12",
-      "role": "node",
-      "version": "1.4.0"
+    "type": "track",
+    "payload": {
+      "name": "heartbeat",
+      "profileId": "5c93ad17e8f20b46",
+      "properties": {
+        "cluster": "3f9c2a71d04be8e5",
+        "debug": false,
+        "host": "5c93ad17e8f20b46",
+        "kernel": "Linux 6.1.0-28-amd64",
+        "nodes": 2,
+        "os": "Debian GNU/Linux",
+        "os_version": "12",
+        "role": "node",
+        "version": "1.4.0"
+      }
+    }
+  },
+  {
+    "type": "track",
+    "payload": {
+      "name": "bye",
+      "profileId": "b71e04c9a2d35f80",
+      "properties": {
+        "uptime_secs": 86400
+      }
     }
   }
 ]
@@ -82,7 +95,7 @@ The _Settings_ page shows exactly what the next report will send under _Show wha
 
 ## Where it goes
 
-The events go to our own [Aptabase](https://aptabase.com) server at `https://tele.warrendns.net` over HTTPS (`POST /api/v0/events`). Like any web server it sees the IP address the request comes from. Aptabase derives the country and region and an anonymous user id from it, and stores those but not the address. Events are kept for 5 years.
+The events go to our own [OpenPanel](https://openpanel.dev) server at `https://opapi.cavefire.net` over HTTPS (`POST /track`), one request per event. Like any web server it sees the IP address the request comes from. OpenPanel derives the country, region, city and approximate coordinates and an anonymous device id from it, and stores those but not the address. Events are kept for 5 years.
 
 The privacy policy for the usage statistics is built into WarrenDNS: _Settings_ → _Usage statistics_ → _Privacy policy_. It works without internet access.
 

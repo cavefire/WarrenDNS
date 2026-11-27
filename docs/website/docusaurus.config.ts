@@ -3,7 +3,6 @@ import { themes as prismThemes } from 'prism-react-renderer';
 import type { Config } from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 
-// DOCS_CHANNEL=release builds only the tagged snapshots, everything else defaults to the branch
 const released: string[] = fs.existsSync('versions.json')
   ? JSON.parse(fs.readFileSync('versions.json', 'utf8'))
   : [];
@@ -11,7 +10,7 @@ const semver = (v: string) => v.split(/[.-]/).map((p) => (/^\d+$/.test(p) ? Numb
 const newestFirst = (a: string, b: string) => {
   const [x, y] = [semver(a), semver(b)];
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    // 1.0.0 is newer than 1.0.0-rc.1
+    // 1.0.0 > 1.0.0-rc.1
     if (x[i] === undefined) return -1;
     if (y[i] === undefined) return 1;
     if (x[i] !== y[i]) return x[i] < y[i] ? 1 : -1;
@@ -45,7 +44,7 @@ const config: Config = {
     },
   },
 
-  clientModules: ['./src/clientModules/preview.ts'],
+  clientModules: ['./src/clientModules/preview.ts', './src/clientModules/openpanel.ts'],
 
   i18n: {
     defaultLocale: 'en',
@@ -61,6 +60,13 @@ const config: Config = {
           { from: '/docs/override-zones', to: '/docs/guides/override-zones' },
           { from: '/docs/importing-zones', to: '/docs/guides/zones-and-records' },
         ],
+        // web UI links /docs/<version>/..., newest release lives at /docs/ so redirect those
+        createRedirects: (path: string) => {
+          if (!releaseChannel || !/^\/docs(\/|$)/.test(path)) return undefined;
+          const first = path.split('/')[2];
+          if (first && versions.includes(first)) return undefined;
+          return `/docs/${latest}${path.slice('/docs'.length)}`;
+        },
       },
     ],
   ],
@@ -81,7 +87,6 @@ const config: Config = {
                 v,
                 {
                   label: prerelease(v) ? `${v} (pre-release)` : v,
-                  // no banner on the default, in previews that is the branch
                   ...(v === latest || !releaseChannel ? { banner: 'none' as const } : {}),
                 },
               ]),

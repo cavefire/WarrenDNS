@@ -1,5 +1,3 @@
-// match by visible text/labels, ignoring case and whitespace so copy tweaks don't break tests
-
 export const TIMEOUT = Number(process.env.E2E_TIMEOUT_MS || 10_000);
 
 async function waitFor(page, what, fn, ...args) {
@@ -12,7 +10,6 @@ async function waitFor(page, what, fn, ...args) {
   }
 }
 
-// call once per page
 export async function install(page) {
   const norm = () => {
     window.__norm = (s) => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -31,7 +28,7 @@ export async function button(page, text, { scope = 'body', enabled = true, prefi
         for (const b of root.querySelectorAll('button, a, [role=tab]')) {
           const t = window.__norm(b.textContent);
           if ((prefix ? !t.startsWith(want) : t !== want) || !b.offsetParent) continue;
-          if (enabled && b.disabled) continue;
+          if (enabled && (b.disabled || b.getAttribute('aria-disabled') === 'true')) continue;
           return b;
         }
       }
@@ -71,6 +68,15 @@ export async function field(page, label, { scope = 'body' } = {}) {
           const input = l.control ?? l.parentElement.querySelector('input:not([type=file]), select, textarea');
           if (input && input.offsetParent && input.type !== 'file') return input;
         }
+        // Kumo/Base UI selects, combobox button named by aria-labelledby
+        for (const c of root.querySelectorAll('[role=combobox][aria-labelledby]')) {
+          const name = c
+            .getAttribute('aria-labelledby')
+            .split(' ')
+            .map((id) => document.getElementById(id)?.textContent)
+            .join(' ');
+          if (window.__norm(name).startsWith(want) && c.offsetParent) return c;
+        }
       }
       return false;
     },
@@ -97,9 +103,40 @@ export async function type(page, label, value, opts) {
 
 export async function select(page, label, value, opts) {
   const s = await field(page, label, opts);
-  await s.select(value);
+  if (await s.evaluate((el) => el.tagName === 'SELECT')) {
+    await s.select(value);
+    return s;
+  }
+  await s.click();
+  const option = await waitFor(
+    page,
+    `option "${value}" of "${label}"`,
+    (value) => {
+      const opts = [...document.querySelectorAll('[role=option]')].filter((o) => o.offsetParent);
+      const want = window.__norm(value);
+      return opts.find((o) => window.__norm(o.textContent) === want) ?? opts.find((o) => window.__norm(o.textContent).startsWith(want)) ?? false;
+    },
+    value
+  );
+  await option.click();
+  await s.evaluate((el) => new Promise((resolve) => {
+    const done = () => el.getAttribute('aria-expanded') !== 'true' && resolve();
+    new MutationObserver(done).observe(el, { attributes: true });
+    done();
+  }));
   return s;
 }
+
+export async function menuItem(page, text) {
+  const item = await waitFor(
+    page,
+    `menu item "${text}"`,
+    (text) => [...document.querySelectorAll('[role=menuitem]')].find((m) => m.offsetParent && window.__norm(m.textContent) === window.__norm(text)) ?? false,
+    text
+  );
+  await item.click();
+}
+
 
 export async function seeText(page, text, { scope = 'body' } = {}) {
   return waitFor(
@@ -126,11 +163,9 @@ export async function toast(page, text) {
     page,
     `toast "${text}"`,
     (text) => {
-      const box = document.querySelector('[role=status]');
-      if (!box) return false;
-      for (const t of box.children) {
+      for (const t of document.querySelectorAll('[aria-label=Notifications] [role=dialog]')) {
         if (window.__norm(t.innerText).includes(window.__norm(text))) return { ok: true };
-        if (t.className.includes('bg-danger')) return { ok: false, text: t.innerText };
+        if (t.querySelector('[data-kumo-part=surface]')?.className.includes('kumo-danger')) return { ok: false, text: t.innerText };
       }
       return false;
     },

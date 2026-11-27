@@ -1,50 +1,46 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::cluster::{NodeStatus, Registry};
 use crate::db::Db;
 use crate::store::Store;
+use crate::system::SystemInfo;
 
-pub const HOST: &str = "https://tele.warrendns.net";
-pub const APP_KEY: &str = "A-SH-8278924581";
+pub const HOST: &str = "https://opapi.cavefire.net";
+pub const CLIENT_ID: &str = "26b8b6bb-9ede-4e1a-95fc-cfa7082e969d";
+// no client secret, OpenPanel checks the origin against the project's CORS list instead
+const ORIGIN: &str = "https://warrendns.net";
 
-const SDK_VERSION: &str = concat!("warrendns@", env!("CARGO_PKG_VERSION"));
-const FIRST_AFTER: Duration = Duration::from_secs(60);
+// give the controller's own first status report time to reach the registry
+const HELLO_AFTER: Duration = Duration::from_secs(10);
 const EVERY: Duration = Duration::from_secs(24 * 3600);
-// retry sooner after a failed report, an outage shouldn't cost a whole day
+// Retry after an hour, not a day
 const RETRY: Duration = Duration::from_secs(3600);
-// aptabase max per request
-const BATCH: usize = 25;
+const BYE_TIMEOUT: Duration = Duration::from_secs(5);
 const CLUSTER_ID: &str = "analytics_cluster_id";
+const HOSTS: &str = "analytics_hosts";
 const ONLINE_SECS: i64 = 60;
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Event {
-    pub timestamp: String,
-    pub session_id: String,
-    pub event_name: String,
-    pub system_props: SystemProps,
-    // strings and numbers only
-    pub props: BTreeMap<String, Value>,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub payload: Payload,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SystemProps {
-    pub is_debug: bool,
-    pub locale: String,
-    pub os_name: String,
-    pub os_version: String,
-    pub app_version: String,
-    pub sdk_version: String,
+pub struct Payload {
+    pub name: String,
+    pub profile_id: String,
+    pub properties: BTreeMap<String, Value>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -53,30 +49,61 @@ pub struct Status {
     pub last_error: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HostInfo {
+    pub name: String,
+    pub role: String,
+    pub version: String,
+    pub system: SystemInfo,
+}
+
+impl From<&NodeStatus> for HostInfo {
+    fn from(n: &NodeStatus) -> HostInfo {
+        HostInfo {
+            name: n.name.clone(),
+            role: n.role.clone(),
+            version: n.software_version.clone(),
+            system: n.system.clone().unwrap_or_default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Report {
+    Hello,
+    Heartbeat,
+}
+
 pub struct Analytics {
+    db: Arc<Db>,
     store: Arc<Store>,
     registry: Arc<Registry>,
     http: reqwest::Client,
     url: String,
     env_off: bool,
+    name: String,
     cluster_id: String,
+    started: Instant,
     status: Mutex<Status>,
 }
 
 impl Analytics {
     pub fn new(
-        db: &Db,
+        db: &Arc<Db>,
         store: Arc<Store>,
         registry: Arc<Registry>,
+        name: &str,
         env_off: bool,
     ) -> anyhow::Result<Arc<Analytics>> {
-        Analytics::with_host(db, store, registry, env_off, HOST)
+        Analytics::with_host(db, store, registry, name, env_off, HOST)
     }
 
     fn with_host(
-        db: &Db,
+        db: &Arc<Db>,
         store: Arc<Store>,
         registry: Arc<Registry>,
+        name: &str,
         env_off: bool,
         host: &str,
     ) -> anyhow::Result<Arc<Analytics>> {
@@ -92,6 +119,7 @@ impl Analytics {
             tracing::info!("usage statistics: off (WARREN_TELEMETRY)");
         }
         Ok(Arc::new(Analytics {
+            db: db.clone(),
             store,
             registry,
             http: reqwest::Client::builder()
@@ -102,9 +130,11 @@ impl Analytics {
                 .timeout(Duration::from_secs(30))
                 .user_agent(concat!("warrendns/", env!("CARGO_PKG_VERSION")))
                 .build()?,
-            url: format!("{}/api/v0/events", host.trim_end_matches('/')),
+            url: format!("{}/track", host.trim_end_matches('/')),
             env_off,
+            name: name.into(),
             cluster_id,
+            started: Instant::now(),
             status: Mutex::new(Status::default()),
         }))
     }
@@ -122,26 +152,81 @@ impl Analytics {
     }
 
     pub fn preview(&self) -> Vec<Event> {
-        let now = Utc::now();
-        let hosts: Vec<NodeStatus> = self
-            .registry
-            .list()
-            .into_iter()
-            .filter(|n| (now - n.last_seen).num_seconds() < ONLINE_SECS)
-            .collect();
-        events(&hosts, &self.cluster_id, now)
+        let mut v = self.hello_events();
+        v.truncate(1);
+        v.extend(self.heartbeat_events());
+        v.push(self.bye_event());
+        v
     }
 
-    pub async fn send(&self) -> anyhow::Result<usize> {
-        if !self.enabled() {
-            return Ok(0);
+    fn online(&self) -> Vec<HostInfo> {
+        let now = Utc::now();
+        self.registry
+            .list()
+            .iter()
+            .filter(|n| (now - n.last_seen).num_seconds() < ONLINE_SECS)
+            .map(HostInfo::from)
+            .collect()
+    }
+
+    fn known(&self) -> Vec<HostInfo> {
+        let mut hosts: BTreeMap<String, HostInfo> = self
+            .cached()
+            .into_iter()
+            .map(|h| (h.name.clone(), h))
+            .collect();
+        for n in self.registry.list() {
+            hosts.insert(n.name.clone(), HostInfo::from(&n));
         }
-        let events = self.preview();
-        for chunk in events.chunks(BATCH) {
+        let mut v: Vec<HostInfo> = hosts.into_values().collect();
+        v.sort_by(|a, b| (a.role != "controller", &a.name).cmp(&(b.role != "controller", &b.name)));
+        v
+    }
+
+    fn cached(&self) -> Vec<HostInfo> {
+        match self.db.secret::<Vec<HostInfo>>(HOSTS) {
+            Ok(v) => v.unwrap_or_default(),
+            Err(e) => {
+                tracing::debug!("usage statistics: cached hosts: {e}");
+                Vec::new()
+            }
+        }
+    }
+
+    fn save(&self) {
+        let hosts: Vec<HostInfo> = self.registry.list().iter().map(HostInfo::from).collect();
+        if hosts.is_empty() {
+            return;
+        }
+        if let Err(e) = self.db.set_secret(HOSTS, Some(&hosts)) {
+            tracing::debug!("usage statistics: saving hosts: {e}");
+        }
+    }
+
+    fn hello_events(&self) -> Vec<Event> {
+        events("hello", &self.known(), &self.cluster_id)
+    }
+
+    fn heartbeat_events(&self) -> Vec<Event> {
+        events("heartbeat", &self.online(), &self.cluster_id)
+    }
+
+    fn bye_event(&self) -> Event {
+        bye(
+            &self.cluster_id,
+            &self.name,
+            self.started.elapsed().as_secs(),
+        )
+    }
+
+    async fn post(&self, events: &[Event]) -> anyhow::Result<usize> {
+        // OpenPanel takes one event per request
+        for event in events {
             self.http
                 .post(&self.url)
-                .header("App-Key", APP_KEY)
-                .json(chunk)
+                .header("openpanel-client-id", CLIENT_ID)
+                .header("origin", ORIGIN)
+                .json(event)
                 .send()
                 .await?
                 .error_for_status()?;
@@ -149,18 +234,47 @@ impl Analytics {
         Ok(events.len())
     }
 
+    async fn report(&self, kind: Report) -> anyhow::Result<usize> {
+        if !self.enabled() {
+            return Ok(0);
+        }
+        let events = match kind {
+            Report::Hello => self.hello_events(),
+            Report::Heartbeat => {
+                self.save();
+                self.heartbeat_events()
+            }
+        };
+        self.post(&events).await
+    }
+
+    pub async fn bye(&self) {
+        self.save();
+        if !self.enabled() {
+            return;
+        }
+        let ev = [self.bye_event()];
+        match tokio::time::timeout(BYE_TIMEOUT, self.post(&ev)).await {
+            Ok(Ok(_)) => tracing::debug!("usage statistics: sent bye"),
+            Ok(Err(e)) => tracing::debug!("usage statistics: bye: {e}"),
+            Err(_) => tracing::debug!("usage statistics: bye timed out"),
+        }
+    }
+
     pub async fn run(self: Arc<Self>) {
-        tokio::time::sleep(FIRST_AFTER).await;
+        tokio::time::sleep(HELLO_AFTER).await;
+        let mut next = Report::Hello;
         loop {
             let mut wait = EVERY;
             if self.enabled() {
-                match self.send().await {
+                match self.report(next).await {
                     Ok(n) => {
-                        tracing::debug!("usage statistics: sent {n} events");
+                        tracing::debug!("usage statistics: sent {n} {next:?} events");
                         *self.status.lock() = Status {
                             last_sent: Some(Utc::now()),
                             last_error: None,
                         };
+                        next = Report::Heartbeat;
                     }
                     Err(e) => {
                         tracing::debug!("usage statistics: {e}");
@@ -174,14 +288,12 @@ impl Analytics {
     }
 }
 
-// cluster is the same on every host so controllers and nodes can be matched
-pub fn events(hosts: &[NodeStatus], cluster_id: &str, now: DateTime<Utc>) -> Vec<Event> {
-    let day = now.format("%Y-%m-%d").to_string();
+pub fn events(name: &str, hosts: &[HostInfo], cluster_id: &str) -> Vec<Event> {
     let cluster = anonymous_cluster(cluster_id);
     hosts
         .iter()
-        .map(|n| {
-            let sys = n.system.clone().unwrap_or_default();
+        .map(|h| {
+            let sys = &h.system;
             let or_unknown = |s: &str| {
                 if s.is_empty() {
                     "unknown".to_string()
@@ -189,54 +301,50 @@ pub fn events(hosts: &[NodeStatus], cluster_id: &str, now: DateTime<Utc>) -> Vec
                     s.to_string()
                 }
             };
-            let props = BTreeMap::from([
-                ("role".into(), json!(n.role)),
-                ("version".into(), json!(n.software_version)),
+            let host = anonymous_host(cluster_id, &h.name);
+            let properties = BTreeMap::from([
+                ("role".into(), json!(h.role)),
+                ("version".into(), json!(cut(&h.version, 50))),
                 ("cluster".into(), json!(cluster)),
-                ("host".into(), json!(anonymous_host(cluster_id, &n.name))),
-                ("os".into(), json!(or_unknown(&sys.os_name))),
-                ("os_version".into(), json!(or_unknown(&sys.os_version))),
+                ("host".into(), json!(host)),
+                ("os".into(), json!(cut(&or_unknown(&sys.os_name), 30))),
+                (
+                    "os_version".into(),
+                    json!(cut(&or_unknown(&sys.os_version), 100)),
+                ),
                 ("kernel".into(), json!(or_unknown(&cut(&sys.kernel, 100)))),
                 ("nodes".into(), json!(hosts.len())),
+                ("debug".into(), json!(cfg!(debug_assertions))),
             ]);
             Event {
-                timestamp: now.to_rfc3339_opts(SecondsFormat::Millis, true),
-                session_id: session_id(cluster_id, &n.name, &day),
-                event_name: "heartbeat".into(),
-                system_props: SystemProps {
-                    is_debug: cfg!(debug_assertions),
-                    locale: "en".into(),
-                    os_name: cut(&or_unknown(&sys.os_name), 30),
-                    os_version: cut(&sys.os_version, 100),
-                    app_version: cut(&n.software_version, 50),
-                    sdk_version: SDK_VERSION.into(),
+                kind: "track".into(),
+                payload: Payload {
+                    name: name.into(),
+                    profile_id: host,
+                    properties,
                 },
-                props,
             }
         })
         .collect()
+}
+
+pub fn bye(cluster_id: &str, controller: &str, uptime_secs: u64) -> Event {
+    Event {
+        kind: "track".into(),
+        payload: Payload {
+            name: "bye".into(),
+            profile_id: anonymous_host(cluster_id, controller),
+            properties: BTreeMap::from([("uptime_secs".into(), json!(uptime_secs))]),
+        },
+    }
 }
 
 fn anonymous_cluster(cluster_id: &str) -> String {
     hex::encode(&Sha256::digest(format!("warrendns cluster\n{cluster_id}"))[..8])
 }
 
-// stable per host, unlike the session id which changes daily
 fn anonymous_host(cluster_id: &str, host: &str) -> String {
     hex::encode(&Sha256::digest(format!("warrendns host\n{cluster_id}\n{host}"))[..8])
-}
-
-// UUID-shaped or aptabase reads it as a numeric session id
-fn session_id(cluster_id: &str, host: &str, day: &str) -> String {
-    let h = hex::encode(&Sha256::digest(format!("{cluster_id}\n{host}\n{day}"))[..16]);
-    format!(
-        "{}-{}-{}-{}-{}",
-        &h[0..8],
-        &h[8..12],
-        &h[12..16],
-        &h[16..20],
-        &h[20..32]
-    )
 }
 
 fn cut(s: &str, max: usize) -> String {
@@ -274,7 +382,8 @@ mod tests {
             host("dns-primary", "controller"),
             host("dns-branch", "node"),
         ];
-        let ev = events(&hosts, "secret-cluster-id", Utc::now());
+        let infos: Vec<HostInfo> = hosts.iter().map(HostInfo::from).collect();
+        let ev = events("heartbeat", &infos, "secret-cluster-id");
         assert_eq!(ev.len(), 2);
         let text = serde_json::to_string(&ev).unwrap();
         for leak in [
@@ -290,13 +399,14 @@ mod tests {
         ] {
             assert!(!text.contains(leak), "{leak} in {text}");
         }
-        let p = &ev[0].props;
+        let p = &ev[0].payload.properties;
         assert_eq!(p["role"], "controller");
         let keys: Vec<&str> = p.keys().map(String::as_str).collect();
         assert_eq!(
             keys,
             [
                 "cluster",
+                "debug",
                 "host",
                 "kernel",
                 "nodes",
@@ -310,62 +420,30 @@ mod tests {
         assert_eq!(p["kernel"], "Linux 6.1.0-28-amd64");
         let cluster = p["cluster"].as_str().unwrap();
         assert_eq!(cluster.len(), 16);
-        assert_eq!(ev[1].props["cluster"], cluster);
+        assert_eq!(ev[1].payload.properties["cluster"], cluster);
         assert_eq!(cluster, anonymous_cluster("secret-cluster-id"));
         assert_ne!(cluster, anonymous_cluster("another-cluster-id"));
         let host = p["host"].as_str().unwrap();
         assert_eq!(host.len(), 16);
-        assert_ne!(ev[1].props["host"], host);
+        assert_ne!(ev[1].payload.properties["host"], host);
+        assert_eq!(ev[0].payload.profile_id, host);
         assert_ne!(host, cluster);
         assert_eq!(host, anonymous_host("secret-cluster-id", "dns-primary"));
         assert_ne!(host, anonymous_host("another-cluster-id", "dns-primary"));
-        let later = events(
-            &hosts,
-            "secret-cluster-id",
-            Utc::now() + chrono::Duration::days(3),
-        );
-        assert_eq!(later[0].props["host"], host);
-        for v in ev.iter().flat_map(|e| e.props.values()) {
-            assert!(v.is_string() || v.is_number(), "{v}");
+        for v in ev.iter().flat_map(|e| e.payload.properties.values()) {
+            assert!(v.is_string() || v.is_number() || v.is_boolean(), "{v}");
         }
     }
 
     #[test]
-    fn session_ids_differ_per_host_and_day() {
-        let a = session_id("c", "dns1", "2026-10-02");
-        assert_eq!(a.len(), 36);
-        assert_eq!(a, session_id("c", "dns1", "2026-10-02"));
-        assert_ne!(a, session_id("c", "dns2", "2026-10-02"));
-        assert_ne!(a, session_id("c", "dns1", "2026-10-03"));
-        assert_ne!(a, session_id("other", "dns1", "2026-10-02"));
-    }
-
-    #[test]
-    fn json_matches_the_aptabase_api() {
-        let ev = events(&[host("dns1", "node")], "c", Utc::now());
+    fn json_matches_the_openpanel_api() {
+        let ev = events("heartbeat", &[HostInfo::from(&host("dns1", "node"))], "c");
         let v = serde_json::to_value(&ev).unwrap();
         let e = &v[0];
-        for k in [
-            "timestamp",
-            "sessionId",
-            "eventName",
-            "systemProps",
-            "props",
-        ] {
-            assert!(e.get(k).is_some(), "{k} missing in {e}");
-        }
-        for k in [
-            "isDebug",
-            "locale",
-            "osName",
-            "osVersion",
-            "appVersion",
-            "sdkVersion",
-        ] {
-            assert!(e["systemProps"].get(k).is_some(), "{k} missing in {e}");
-        }
-        assert_eq!(e["eventName"], "heartbeat");
-        assert!(e["timestamp"].as_str().unwrap().ends_with('Z'));
+        assert_eq!(e["type"], "track");
+        assert_eq!(e["payload"]["name"], "heartbeat");
+        assert_eq!(e["payload"]["profileId"], anonymous_host("c", "dns1"));
+        assert!(e["payload"]["properties"].is_object(), "{e}");
     }
 
     #[test]
@@ -379,16 +457,17 @@ mod tests {
         let got: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
         let g = got.clone();
         let app = axum::Router::new().route(
-            "/api/v0/events",
+            "/track",
             axum::routing::post(
                 move |headers: axum::http::HeaderMap, axum::Json(body): axum::Json<Value>| {
                     let g = g.clone();
                     async move {
                         let key = headers
-                            .get("App-Key")
+                            .get("openpanel-client-id")
                             .and_then(|v| v.to_str().ok())
                             .unwrap_or_default()
                             .to_string();
+                        assert_eq!(headers["origin"], ORIGIN);
                         g.lock().push((key, body));
                         axum::Json(json!({}))
                     }
@@ -413,18 +492,20 @@ mod tests {
         let registry = Registry::new();
         registry.update(host("dns1", "controller"));
         registry.update(host("dns2", "node"));
-        Analytics::with_host(&db, store, registry, env_off, url).unwrap()
+        Analytics::with_host(&db, store, registry, "dns1", env_off, url).unwrap()
     }
 
     #[tokio::test]
     async fn sends_one_heartbeat_per_host() {
         let (url, got) = mock().await;
         let a = setup(true, false, &url).await;
-        assert_eq!(a.send().await.unwrap(), 2);
+        assert_eq!(a.report(Report::Heartbeat).await.unwrap(), 2);
         let got = got.lock();
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].0, APP_KEY);
-        assert_eq!(got[0].1.as_array().unwrap().len(), 2);
+        assert_eq!(got.len(), 2);
+        for (client, body) in got.iter() {
+            assert_eq!(client, CLIENT_ID);
+            assert_eq!(body["type"], "track");
+        }
     }
 
     #[tokio::test]
@@ -432,10 +513,11 @@ mod tests {
         let (url, got) = mock().await;
         let a = setup(false, false, &url).await;
         assert!(!a.enabled());
-        assert_eq!(a.send().await.unwrap(), 0);
+        assert_eq!(a.report(Report::Heartbeat).await.unwrap(), 0);
         let b = setup(true, true, &url).await;
         assert!(!b.enabled());
-        assert_eq!(b.send().await.unwrap(), 0);
+        assert_eq!(b.report(Report::Hello).await.unwrap(), 0);
+        b.bye().await;
         assert!(got.lock().is_empty());
     }
 
@@ -443,10 +525,92 @@ mod tests {
     async fn keeps_the_cluster_id() {
         let db = Db::memory();
         let store = Arc::new(Store::open(db.clone()).unwrap());
-        let a =
-            Analytics::with_host(&db, store.clone(), Registry::new(), false, "http://x").unwrap();
-        let b = Analytics::with_host(&db, store, Registry::new(), false, "http://x").unwrap();
+        let a = Analytics::with_host(
+            &db,
+            store.clone(),
+            Registry::new(),
+            "dns1",
+            false,
+            "http://x",
+        )
+        .unwrap();
+        let b =
+            Analytics::with_host(&db, store, Registry::new(), "dns1", false, "http://x").unwrap();
         assert_eq!(a.cluster_id, b.cluster_id);
         assert_eq!(a.cluster_id.len(), 32);
+    }
+
+    fn names(events: &[Event]) -> Vec<(String, String)> {
+        events
+            .iter()
+            .map(|e| {
+                (
+                    e.payload.name.clone(),
+                    e.payload.properties["host"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn hello_uses_the_hosts_saved_before_the_restart() {
+        let db = Db::memory();
+        let store = Arc::new(Store::open(db.clone()).unwrap());
+        let before = Registry::new();
+        before.update(host("dns1", "controller"));
+        before.update(host("dns2", "node"));
+        let mut gone = host("dns3", "node");
+        gone.last_seen = Utc::now() - chrono::Duration::hours(2);
+        before.update(gone);
+        let a =
+            Analytics::with_host(&db, store.clone(), before, "dns1", false, "http://x").unwrap();
+        a.save();
+
+        let after = Registry::new();
+        let mut ctl = host("dns1", "controller");
+        ctl.software_version = "1.5.0".into();
+        after.update(ctl);
+        let b = Analytics::with_host(&db, store, after, "dns1", false, "http://x").unwrap();
+        let hello = b.hello_events();
+        let h = |n: &str| anonymous_host(&b.cluster_id, n);
+        assert_eq!(
+            names(&hello),
+            [
+                ("hello".to_string(), h("dns1")),
+                ("hello".to_string(), h("dns2")),
+                ("hello".to_string(), h("dns3")),
+            ]
+        );
+        assert_eq!(hello[0].payload.properties["version"], "1.5.0");
+        assert_eq!(hello[1].payload.properties["version"], "1.4.0");
+        assert_eq!(hello[0].payload.properties["nodes"], 3);
+        assert_eq!(
+            names(&b.heartbeat_events()),
+            [("heartbeat".to_string(), h("dns1"))]
+        );
+    }
+
+    #[test]
+    fn bye_has_only_the_uptime() {
+        let ev = bye("c", "dns1", 3600);
+        let v = serde_json::to_value(&ev).unwrap();
+        assert_eq!(v["type"], "track");
+        assert_eq!(v["payload"]["name"], "bye");
+        assert_eq!(v["payload"]["profileId"], anonymous_host("c", "dns1"));
+        assert_eq!(v["payload"]["properties"], json!({ "uptime_secs": 3600 }));
+    }
+
+    #[tokio::test]
+    async fn sends_hello_and_bye() {
+        let (url, got) = mock().await;
+        let a = setup(true, false, &url).await;
+        assert_eq!(a.report(Report::Hello).await.unwrap(), 2);
+        a.bye().await;
+        let got = got.lock();
+        let sent: Vec<&str> = got
+            .iter()
+            .map(|(_, b)| b["payload"]["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(sent, ["hello", "hello", "bye"]);
     }
 }

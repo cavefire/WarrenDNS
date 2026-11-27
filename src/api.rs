@@ -64,7 +64,6 @@ impl IntoResponse for ApiError {
     }
 }
 
-// SAVE_FAILED is on us, details only in the server log
 impl From<String> for ApiError {
     fn from(s: String) -> Self {
         if s == crate::store::SAVE_FAILED {
@@ -134,7 +133,7 @@ impl FromRequestParts<App> for Caller {
     }
 }
 
-// CSRF: no cross-site req can set this without a preflight, and we never answer those
+// csrf, cross-site reqs can't set this without a preflight and we never answer those
 fn csrf_check(headers: &HeaderMap) -> Result<(), ApiError> {
     if headers.get("x-requested-with").is_none() {
         return Err(ApiError(
@@ -145,7 +144,6 @@ fn csrf_check(headers: &HeaderMap) -> Result<(), ApiError> {
     Ok(())
 }
 
-// Extractors that let a handler run only with one of the global permissions
 macro_rules! needs_permission {
     ($($name:ident),*) => {$(
         pub struct $name(pub Caller);
@@ -173,13 +171,11 @@ fn forbidden(p: Permission) -> ApiError {
     )
 }
 
-// groups keep no permissions on zones that are gone
 fn prune_group_zones(app: &App) {
     let ids = app.store.get().zones.iter().map(|z| z.id.clone()).collect();
     app.auth.prune_zones(&ids);
 }
 
-// a zone the caller can't see doesn't exist for them
 fn zone_access(c: &Caller, id: &str, need: ZoneLevel) -> ApiResult<()> {
     match c.perms.zone(id) {
         None => Err(not_found("zone")),
@@ -324,7 +320,7 @@ pub fn router(app: App) -> Router {
         .with_state(app)
 }
 
-// axum's own errors are plain text, UI expects {"error": ...}
+// axum errors are plain text, UI wants {"error": ...}
 async fn json_errors(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     let api = req.uri().path().starts_with("/api/");
     let res = next.run(req).await;
@@ -412,7 +408,6 @@ async fn put_oidc(
         .as_deref()
         .is_some_and(|s| !s.trim().is_empty());
     let res = app.auth.configure_oidc(&c, update).await;
-    // failed discovery can still turn password login back on
     let after = app.auth.oidc_settings();
     if after != before || (res.is_ok() && secret_changed) {
         let mut a = to_value(&after).unwrap_or_default();
@@ -505,7 +500,6 @@ async fn login(
 }
 
 async fn logout(AxState(app): AxState<App>, headers: HeaderMap) -> ApiResult<Response> {
-    // no session needed, but a cross-site form must not log anyone out
     csrf_check(&headers)?;
     if let Some(t) = cookie_value(&headers, COOKIE) {
         app.auth.end_session(&t);
@@ -520,7 +514,6 @@ async fn me(caller: Caller) -> Json<Caller> {
     Json(caller)
 }
 
-// the caller's own details for the account page: groups with zone names
 async fn account(c: Caller, AxState(app): AxState<App>) -> Json<serde_json::Value> {
     let created_at = (c.via == "local")
         .then(|| find_user(&app, &c.name).and_then(|u| u.created_at))
@@ -579,7 +572,6 @@ async fn change_own_password(
     if !app.auth.local_login_allowed() {
         return Err(local_login_off());
     }
-    // guessing the current password counts like failed sign-ins
     let mut keys = vec![crate::login_limit::user_key(&c.name)];
     keys.extend(client_ip(&ext).map(crate::login_limit::ip_key));
     if let Err(wait) = app.auth.limiter.check(&keys, std::time::Instant::now()) {
@@ -595,7 +587,7 @@ async fn change_own_password(
     if !changed {
         app.auth.limiter.failed(&keys, std::time::Instant::now());
         tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-        // not 401: that would sign the browser out
+        // not 401, the browser would sign out
         return Err(ApiError::bad_request("the current password is wrong"));
     }
     app.auth.limiter.succeeded(&keys);
@@ -650,7 +642,6 @@ async fn oidc_callback(
     ext: axum::http::Extensions,
     Query(q): Query<OidcCallback>,
 ) -> Response {
-    // Per IP only, username unknown until the provider answers
     let keys: Vec<String> = client_ip(&ext)
         .map(crate::login_limit::ip_key)
         .into_iter()
@@ -906,7 +897,7 @@ async fn update_record(
             .ok_or_else(|| not_found("record"))?;
         let before = slot.clone();
         r.id = rid.clone();
-        // keep unchanged targets as stored, old ones may be bare single labels
+        // old targets may be bare single labels, keep them if unchanged
         if !(r.rtype.trim().eq_ignore_ascii_case(&before.rtype)
             && r.content.trim().trim_end_matches('.') == before.content)
         {
@@ -1534,7 +1525,6 @@ async fn put_settings(
 ) -> ApiResult<Json<Settings>> {
     let (before, st) = update(&app.store, |s| {
         let mut new: Settings = merge(&s.settings, patch)?;
-        // these go through /api/listeners and /api/tls
         new.listeners = s.settings.listeners;
         new.host_listeners = s.settings.host_listeners.clone();
         new.tls_certificate = s.settings.tls_certificate.clone();
@@ -1570,8 +1560,6 @@ async fn get_telemetry(
     }))
 }
 
-// DoT
-
 async fn get_dot(
     ClusterViewer(_c): ClusterViewer,
     AxState(app): AxState<App>,
@@ -1582,7 +1570,6 @@ async fn get_dot(
         "web": {
             "enabled": s.settings.web_certificate,
             "url": s.settings.web_url,
-            // WARREN_TLS_CERT wins over the setting
             "controller_file": app.web_custom,
         },
         "legacy": s.settings.tls_certificate,
@@ -2065,8 +2052,6 @@ async fn lookup(
     })))
 }
 
-// cluster, audit, backup
-
 async fn setup_status() -> Json<serde_json::Value> {
     Json(json!({ "setup": false, "role": "controller" }))
 }
@@ -2126,7 +2111,6 @@ async fn nodes(
     }))
 }
 
-// At least our own version so nodes can catch up
 fn update_target(app: &App) -> String {
     match app.updater.check().latest {
         Some(r) if crate::update::newer(&r.version) => r.version,
@@ -2230,7 +2214,6 @@ async fn remove_node(
         return Err(not_found("node"));
     }
     app.auth.audit(&c, "delete", "node", &name, None, None);
-    // cert is useless now. LE revokes in the background, uploaded ones the admin revokes at their CA
     let (revoke_at_ca, warnings) = forget_certificates(&c, &app, &name);
     Ok(Json(
         json!({ "revoke_at_ca": revoke_at_ca, "warnings": warnings }),
@@ -2362,6 +2345,7 @@ async fn reject_join(
 #[derive(Deserialize)]
 struct AuditQuery {
     limit: Option<usize>,
+    offset: Option<usize>,
     object: Option<String>,
 }
 
@@ -2370,12 +2354,12 @@ async fn audit(
     AxState(app): AxState<App>,
     Query(q): Query<AuditQuery>,
 ) -> ApiResult<Json<Vec<crate::auth::AuditEntry>>> {
-    // changes to users and groups are in it too
     if !c.has(Permission::ClusterViewer) && !c.has(Permission::UserAdmin) {
         return Err(forbidden(Permission::ClusterViewer));
     }
     Ok(Json(app.auth.audit_log(
         q.limit.unwrap_or(200).min(5000),
+        q.offset.unwrap_or(0),
         q.object.as_deref().filter(|s| !s.is_empty()),
     )))
 }
@@ -2544,7 +2528,6 @@ async fn list_users(
 struct UserReq {
     username: Option<String>,
     password: Option<String>,
-    // missing keeps the user's permissions and groups
     permissions: Option<BTreeSet<Permission>>,
     groups: Option<Vec<String>>,
 }
@@ -2635,7 +2618,6 @@ async fn list_groups(UserAdmin(_c): UserAdmin, AxState(app): AxState<App>) -> Js
     Json(app.auth.groups())
 }
 
-// every zone, for granting it to a group: user admins may not see the zones themselves
 async fn group_zone_choices(
     UserAdmin(_c): UserAdmin,
     AxState(app): AxState<App>,
@@ -2650,7 +2632,6 @@ async fn group_zone_choices(
     Json(json!(v))
 }
 
-// zones live in the replicated state, groups in the controller's database
 fn check_group_zones(app: &App, g: &Group) -> ApiResult<()> {
     let s = app.store.get();
     if let Some(id) = g.zones.keys().find(|id| s.zone(id).is_none()) {

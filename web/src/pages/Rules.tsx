@@ -1,54 +1,59 @@
-import { ListChecks } from 'lucide-react';
+import { Badge, Select } from '@cloudflare/kumo';
+import { ListChecksIcon } from '@phosphor-icons/react';
 import type { Rule } from '../api';
 import { CrudCard } from '../components/Crud';
-import { Field, PageHead, Toggle } from '../components/ui';
+import { Dash, Field, Page, Toggle, fromStart } from '../components/ui';
 
 export default function Rules() {
   return (
-    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
-      <PageHead title='Allow & block rules' sub='Your own rules. Allow rules win over everything else, then your block rules, then the subscribed lists.' />
+    <Page title='Allow & block rules' sub='Your own rules. Allow rules win over everything else, then your block rules, then the subscribed lists.' docs='guides/filtering'>
       <CrudCard<Rule>
+        valid={(r) => !!r.pattern.trim()}
         path='/api/rules'
         title='Rules'
         addLabel='Add rule'
         label={(r) => `${r.action === 'allow' ? 'Allow' : 'Block'} rule${r.pattern ? ` for ${r.pattern.replace(/^\|/, '')}` : ''}`}
         blank={() => ({ id: '', action: 'block', pattern: '', enabled: true, comment: '' })}
         toggle={{ get: (r) => r.enabled, set: (r, v) => ({ ...r, enabled: v }) }}
-        emptyIcon={<ListChecks />}
+        emptyIcon={<ListChecksIcon />}
         emptyText={<p>Allow a domain that a list blocks by mistake, or block one that no list covers.</p>}
         columns={[
-          { label: 'Action', width: 100, render: (r) => (r.action === 'allow' ? <span className='badge ok'>Allow</span> : <span className='badge danger'>Block</span>) },
+          { label: 'Action', width: 100, render: (r) => (r.action === 'allow' ? <Badge variant='success'>Allow</Badge> : <Badge variant='error'>Block</Badge>) },
           {
             label: 'Pattern',
             render: (r) =>
               r.pattern.startsWith('|') ? (
                 <>
-                  <span className='font-mono text-small'>{r.pattern.slice(1)}</span> <span className='text-faint text-small'>exact name only</span>
+                  <span className='font-mono text-sm'>{r.pattern.slice(1)}</span> <span className='text-sm text-kumo-subtle'>exact name only</span>
                 </>
               ) : (
                 <>
-                  <span className='font-mono text-small'>{r.pattern}</span> <span className='text-faint text-small'>and subdomains</span>
+                  <span className='font-mono text-sm'>{r.pattern}</span> <span className='text-sm text-kumo-subtle'>and subdomains</span>
                 </>
               ),
           },
-          { label: 'Comment', render: (r) => <span className='text-muted'>{r.comment}</span> },
+          { label: 'Comment', render: (r) => (r.comment ? <span className='text-kumo-subtle'>{r.comment}</span> : <Dash />) },
         ]}
         form={(r, set) => {
           const exact = r.pattern.startsWith('|');
           const domain = r.pattern.replace(/^\|/, '');
           return (
             <>
-              <Field label='Action'>
-                <select className='input' value={r.action} onChange={(e) => set({ action: e.target.value as Rule['action'] })}>
-                  <option value='block'>Block</option>
-                  <option value='allow'>Allow</option>
-                </select>
-              </Field>
+              <Select
+                label='Action'
+                className='w-full'
+                value={r.action}
+                onValueChange={(v: string | null) => v && set({ action: v as Rule['action'] })}
+                items={[
+                  { value: 'block', label: 'Block' },
+                  { value: 'allow', label: 'Allow' },
+                ]}
+              />
               <Field label='Domain'>
-                <input className='input' autoFocus placeholder='ads.example.com' value={domain} onChange={(e) => set({ pattern: (exact ? '|' : '') + e.target.value })} />
+                <input className='input' autoFocus ref={fromStart} placeholder='ads.example.com' value={domain} onChange={(e) => set({ pattern: (exact ? '|' : '') + e.target.value })} />
               </Field>
               <Toggle checked={!exact} onChange={(v) => set({ pattern: (v ? '' : '|') + domain })} label='Include all subdomains' />
-              <Field label='Comment'>
+              <Field label='Comment' optional>
                 <input className='input' value={r.comment} onChange={(e) => set({ comment: e.target.value })} />
               </Field>
               <Toggle checked={r.enabled} onChange={(v) => set({ enabled: v })} label='Enabled' />
@@ -56,6 +61,6 @@ export default function Rules() {
           );
         }}
       />
-    </div>
+    </Page>
   );
 }

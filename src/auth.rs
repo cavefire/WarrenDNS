@@ -1,4 +1,4 @@
-//! Sessions only live in memory, a restart logs everyone out
+//! sessions are in memory only, restart logs everyone out
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -18,10 +18,9 @@ use crate::perms::{Permission, Perms, ZoneLevel, admin_set};
 pub struct ApiToken {
     pub id: String,
     pub name: String,
-    // sha256, the token itself is only shown once
+    // sha256, token is only shown once
     pub hash: String,
     pub permissions: BTreeSet<Permission>,
-    // ids of the groups it is in
     #[serde(default)]
     pub groups: Vec<String>,
     pub created_at: DateTime<Utc>,
@@ -44,7 +43,6 @@ pub struct Group {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    // groups in the identity provider whose members are in this group
     #[serde(default)]
     pub sso_groups: Vec<String>,
     #[serde(default)]
@@ -58,14 +56,12 @@ pub struct Group {
     pub created_at: DateTime<Utc>,
 }
 
-// Resolved again on every request, so changes to users and groups apply right away
 #[derive(Clone, Debug, Serialize)]
 pub struct Caller {
     pub name: String,
     pub via: String,
     #[serde(flatten)]
     pub perms: Perms,
-    // what the identity provider said at sign-in, groups are matched against it
     #[serde(skip)]
     pub sso_groups: Vec<String>,
 }
@@ -110,16 +106,13 @@ pub struct OidcSettings {
     pub client_id: String,
     pub redirect_url: String,
     pub groups_claim: String,
-    // identity-provider groups that grant each global permission
     pub permission_groups: BTreeMap<Permission, Vec<String>>,
-    // everyone who signs in gets Cluster viewer
     pub everyone_viewer: bool,
-    // older versions had two roles, read once and turned into permission_groups
+    // old two-role setup, moved into permission_groups on load
     #[serde(skip_serializing)]
     pub admin_groups: Vec<String>,
     #[serde(skip_serializing)]
     pub viewer_groups: Vec<String>,
-    // can only be off while SSO is on
     pub local_login: bool,
 }
 
@@ -145,13 +138,12 @@ impl Default for OidcSettings {
 pub struct OidcUpdate {
     #[serde(flatten)]
     pub settings: OidcSettings,
-    // empty/missing = keep the stored one
+    // empty = keep stored
     #[serde(default)]
     pub client_secret: Option<String>,
 }
 
 impl OidcSettings {
-    // moves admin_groups and viewer_groups of older versions into permission_groups
     fn upgrade(&mut self) -> bool {
         if self.admin_groups.is_empty() && self.viewer_groups.is_empty() {
             return false;
@@ -316,7 +308,7 @@ impl Auth {
         Ok(auth)
     }
 
-    // break-glass admin. password gets reset on every start if WARREN_ADMIN_PASSWORD is set
+    // Break-glass admin, pw reset on every start if WARREN_ADMIN_PASSWORD is set
     fn ensure_admin(&self, password: Option<String>) -> anyhow::Result<()> {
         if let Some(pw) = password.filter(|p| !p.is_empty()) {
             let hash = bcrypt::hash(&pw, 11)?;
@@ -368,7 +360,6 @@ impl Auth {
         token
     }
 
-    // None once the session expired, the user was deleted or no longer may sign in
     pub fn session(&self, token: &str) -> Option<Caller> {
         let (name, via, sso_groups) = {
             let s = self.sessions.lock();
@@ -394,7 +385,6 @@ impl Auth {
             .retain(|_, v| !(v.via == "local" && v.name == username));
     }
 
-    // zone levels of the groups a user or token is in
     fn group_zones(
         c: &rusqlite::Connection,
         kind: &str,
@@ -475,7 +465,6 @@ impl Auth {
             })
     }
 
-    // global permissions from the SSO settings, zone levels from groups with a matching SSO group
     fn sso_caller(&self, name: String, sso_groups: Vec<String>) -> Option<Caller> {
         let cfg = self.oidc_settings();
         if !cfg.enabled {
@@ -532,7 +521,6 @@ impl Auth {
         }
     }
 
-    // a local user's own password change. Ok(false): the current password is wrong
     pub fn change_password(
         &self,
         username: &str,
@@ -563,7 +551,6 @@ impl Auth {
                 Ok(())
             })
             .map_err(db_failed("saving the password"))?;
-        // other browsers sign in again, the caller gets a new session
         self.end_sessions_of(username);
         Ok(true)
     }
@@ -595,7 +582,6 @@ impl Auth {
             })
     }
 
-    // groups: None keeps the current ones
     pub fn set_user(
         &self,
         username: &str,
@@ -663,14 +649,13 @@ impl Auth {
                 Ok(())
             })
             .map_err(|e| {
-                // "user exists" etc is for the client, db errors aren't
+                // "user exists" etc goes to the client, db errors don't
                 if e.downcast_ref::<rusqlite::Error>().is_some() {
                     db_failed("saving user")(e)
                 } else {
                     e.to_string()
                 }
             })?;
-        // a new password signs out everywhere, permissions apply on the next request anyway
         if password.is_some() && !create {
             self.end_sessions_of(username);
         }
@@ -840,7 +825,7 @@ impl Auth {
                 Ok(Some((caller, id, last_used)))
             })
             .ok()??;
-        // not on every request, scripts hit the api many times a second
+        // Not on every request, scripts hit the api many times a second
         let stale = last_used.is_none_or(|l| Utc::now() - l > chrono::Duration::minutes(5));
         if stale {
             let _ = self.db.write(|tx| {
@@ -853,8 +838,6 @@ impl Auth {
         }
         Some(caller)
     }
-
-    // groups
 
     pub fn groups(&self) -> Vec<Group> {
         self.db
@@ -896,7 +879,6 @@ impl Auth {
             })
     }
 
-    // the caller checks that the zones exist, they live in the replicated state
     pub fn save_group(&self, mut g: Group, create: bool) -> Result<Group, String> {
         g.name = g.name.trim().to_string();
         g.description = g.description.trim().to_string();
@@ -984,7 +966,6 @@ impl Auth {
         Ok(())
     }
 
-    // after a zone is deleted or a backup restored: drop permissions on zones that are gone
     pub fn prune_zones(&self, existing: &HashSet<String>) {
         for mut g in self.groups() {
             let before = g.zones.len();
@@ -1036,7 +1017,7 @@ impl Auth {
         Ok(())
     }
 
-    // Failed discovery saves nothing but turns password login back on so nobody gets locked out
+    // failed discovery saves nothing but turns password login back on, nobody gets locked out
     pub async fn configure_oidc(
         &self,
         caller: &Caller,
@@ -1154,7 +1135,7 @@ impl Auth {
             .url();
         let mut p = self.pending.lock();
         p.retain(|_, v| v.created.elapsed() < Duration::from_secs(600));
-        // anyone can start a sign-in, keep the map small
+        // anyone can start a sign-in
         if p.len() >= MAX_PENDING
             && let Some(oldest) = p
                 .iter()
@@ -1197,8 +1178,7 @@ impl Auth {
             .map(|u| u.to_string())
             .or_else(|| claims.email().map(|e| e.to_string()))
             .unwrap_or_else(|| claims.subject().to_string());
-        // signature already checked above. groups isn't a standard claim,
-        // read it from the raw payload
+        // groups isn't a standard claim, read it from the raw payload
         let raw = id_token.to_string();
         let payload = raw.split('.').nth(1).unwrap_or_default();
         let json: serde_json::Value = base64::engine::general_purpose::URL_SAFE_NO_PAD
@@ -1214,12 +1194,9 @@ impl Auth {
             serde_json::Value::String(s) => vec![s.clone()],
             _ => vec![],
         };
-        // permissions and groups both count, someone with neither may not sign in
         self.sso_caller(name.clone(), groups)
             .ok_or_else(|| anyhow::anyhow!("{name} is not in an allowed group"))
     }
-
-    // audit log
 
     pub fn audit(
         &self,
@@ -1252,15 +1229,15 @@ impl Auth {
         }
     }
 
-    pub fn audit_log(&self, limit: usize, object: Option<&str>) -> Vec<AuditEntry> {
+    pub fn audit_log(&self, limit: usize, offset: usize, object: Option<&str>) -> Vec<AuditEntry> {
         self.db
             .read(|c| {
                 let mut stmt = c.prepare_cached(
                     "SELECT time, user, action, object, name, before, after FROM audit_log
                      WHERE ?1 IS NULL OR object = ?1 OR instr(name, ?1) > 0
-                     ORDER BY id DESC LIMIT ?2",
+                     ORDER BY id DESC LIMIT ?2 OFFSET ?3",
                 )?;
-                let rows = stmt.query_map((object, limit as i64), |r| {
+                let rows = stmt.query_map((object, limit as i64, offset as i64), |r| {
                     Ok(AuditEntry {
                         time: r.get(0)?,
                         user: r.get(1)?,
@@ -1345,13 +1322,36 @@ mod tests {
             Some(serde_json::json!({"name": "home.lan"})),
         );
         auth.audit(&admin, "delete", "user", "maria", None, None);
-        let log = auth.audit_log(10, Some("zone"));
+        let log = auth.audit_log(10, 0, Some("zone"));
         assert_eq!(log.len(), 1);
         assert_eq!(log[0].after.as_ref().unwrap()["name"], "home.lan");
 
         let again = Auth::open(db, None, false).unwrap();
         assert!(again.login("admin", "first-password").is_some());
         assert_eq!(again.users().len(), 2);
+    }
+
+    #[test]
+    fn audit_log_pages_with_offset() {
+        let auth = Auth::open(Db::memory(), Some("first-password".into()), false).unwrap();
+        let admin = auth.login("admin", "first-password").unwrap();
+        for i in 0..5 {
+            auth.audit(&admin, "create", "zone", &format!("z{i}.lan"), None, None);
+        }
+        let names = |limit, offset| {
+            auth.audit_log(limit, offset, Some("zone"))
+                .into_iter()
+                .map(|e| e.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(10, 0),
+            ["z4.lan", "z3.lan", "z2.lan", "z1.lan", "z0.lan"]
+        );
+        assert_eq!(names(2, 2), ["z2.lan", "z1.lan"]);
+        assert_eq!(names(10, 1), ["z3.lan", "z2.lan", "z1.lan", "z0.lan"]);
+        assert_eq!(names(10, 4), ["z0.lan"]);
+        assert!(names(10, 5).is_empty());
     }
 
     #[test]
@@ -1395,7 +1395,6 @@ mod tests {
             "names are unique, any case"
         );
 
-        // joining a group changes the session that is already open
         auth.set_user(
             "maria",
             None,
@@ -1428,7 +1427,6 @@ mod tests {
         assert_eq!(tok.perms.zone("z2"), Some(Manage));
         assert_eq!(auth.tokens()[0].groups, vec![ops.id.clone()]);
 
-        // unknown members are refused, nothing is saved
         let mut bad = ops.clone();
         bad.users = vec!["nobody".into()];
         assert!(auth.save_group(bad, false).unwrap_err().contains("nobody"));
@@ -1502,7 +1500,6 @@ mod tests {
             s.permissions_for(&["it-staff".into()]),
             set(&[Permission::ClusterViewer])
         );
-        // stored the new way, the old fields are gone
         let raw: serde_json::Value = db.secret(OIDC_SETTINGS).unwrap().unwrap();
         assert!(raw.get("admin_groups").is_none());
         assert_eq!(
@@ -1602,7 +1599,6 @@ mod tests {
             ..OidcSettings::default()
         };
         assert!(bad.normalized().is_err());
-        // settings from older versions lack fields
         let old: OidcSettings = serde_json::from_str(r#"{"enabled": true}"#).unwrap();
         assert!(old.local_login);
         assert!(!old.everyone_viewer);

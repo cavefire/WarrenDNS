@@ -319,6 +319,7 @@ Query log parameters, all optional:
 | `node` | Only queries answered by this host |
 | `before` | Only entries older than this time (RFC 3339), to page back |
 | `limit` | Number of entries, default 200, at most 2000 |
+| `offset` | Matching entries to skip first, newest first, default 0. With `limit` it pages through the log: `limit=50&offset=50` is the second page of 50. Add the same `before` to every page so that new queries don't shift the pages. |
 
 ```sh
 curl -k -H "Authorization: Bearer $TOKEN" "$API/api/querylog?status=blocked&client=192.168.1.20&limit=50"
@@ -352,7 +353,7 @@ Single sign-on users are not in these lists, they get their permissions and grou
 
 | Method and path | Needs | What it does |
 | --- | --- | --- |
-| `GET /api/audit?limit=200&object=zone` | cluster viewer or user admin | Changes, newest first: `time`, `user`, `action`, `object`, `name`, `before`, `after`. `limit` default 200, at most 5000; `object` filters by type (`zone`, `record`, `user`, `certificate`, ...). |
+| `GET /api/audit?limit=200&offset=0&object=zone` | cluster viewer or user admin | Changes, newest first: `time`, `user`, `action`, `object`, `name`, `before`, `after`. `limit` default 200, at most 5000; `offset` skips that many of the newest matching entries first (default 0), so `limit=50&offset=50` is the second page of 50; `object` filters by type (`zone`, `record`, `user`, `certificate`, ...). |
 | `GET /api/backup` | cluster admin | The whole replicated configuration as JSON (a download). Users, tokens, the audit log and private keys are not in it. |
 | `POST /api/restore` | cluster admin and zone admin | Body: a backup. Replaces the configuration and answers the new `version`. The certificates of the hosts are kept. |
 | `GET /api/telemetry` | cluster viewer | Whether [usage statistics](telemetry.md) are sent (`setting`, `env_off`, `enabled`, `status`) and exactly what the next report contains (`events`) |

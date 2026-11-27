@@ -106,7 +106,7 @@ The _Nodes_ page shows why. For the deb and rpm packages the update service writ
 
 ## Usage statistics can't be sent
 
-Nothing breaks. The controller logs the error at debug level and tries again an hour later. Block `tele.warrendns.net` or turn the statistics off, see [Usage statistics](./telemetry.md).
+Nothing breaks. The controller logs the error at debug level and tries again an hour later. Block `opapi.cavefire.net` or turn the statistics off, see [Usage statistics](./telemetry.md).
 
 ## The container is unhealthy
 

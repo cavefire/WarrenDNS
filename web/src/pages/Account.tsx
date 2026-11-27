@@ -1,8 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Globe } from 'lucide-react';
+import { Badge, Button, Table } from '@cloudflare/kumo';
+import { GlobeHemisphereWestIcon } from '@phosphor-icons/react';
 import { api, can, MIN_PASSWORD, ZONE_LEVELS, type AuthConfig, type Permission, type ZoneLevel } from '../api';
-import { Card, Empty, Field, FormError, LoadState, Notice, PageHead, PermissionBadges, ZoneLevelBadge, errMsg, useLoad, useSession, useToast } from '../components/ui';
+import { Card, Dash, Empty, Field, FormError, LoadState, Notice, Page, PermissionBadges, ZoneLevelBadge, errMsg, useLoad, useSession, useToast } from '../components/ui';
 
 interface AccountInfo {
   name: string;
@@ -10,17 +11,14 @@ interface AccountInfo {
   created_at: string | null;
   permissions: Permission[];
   groups: { id: string; name: string; description: string; zones: { id: string; name: string; level: ZoneLevel }[] }[];
-  // groups the identity provider sent at sign-in
   sso_groups: string[];
   can_change_password: boolean;
 }
 
-const none = <span className='text-faint'>-</span>;
-
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className='text-small text-muted'>{label}</dt>
+      <dt className='text-kumo-subtle'>{label}</dt>
       <dd className='m-0 min-w-0 wrap-break-word'>{children}</dd>
     </>
   );
@@ -30,28 +28,28 @@ function Profile({ a, provider }: { a: AccountInfo; provider: string }) {
   const via = a.via === 'oidc' ? `Single sign-on${provider ? ` (${provider})` : ''}` : a.via === 'token' ? 'API token' : 'Password';
   return (
     <Card title='Profile'>
-      <dl className='m-0 grid grid-cols-[160px_1fr] items-baseline gap-x-4 gap-y-3 px-5 py-4.5 max-sm:grid-cols-1 max-sm:gap-y-1'>
+      <dl className='m-0 grid grid-cols-[160px_1fr] items-baseline gap-x-4 gap-y-3 max-sm:grid-cols-1 max-sm:gap-y-1'>
         <Row label='Username'>
-          <b>{a.name}</b>
+          <span className='font-medium'>{a.name}</span>
         </Row>
         <Row label='Signs in with'>{via}</Row>
-        {a.via === 'local' && <Row label='Member since'>{a.created_at ? new Date(a.created_at).toLocaleDateString() : none}</Row>}
+        {a.via === 'local' && <Row label='Member since'>{a.created_at ? new Date(a.created_at).toLocaleDateString() : <Dash />}</Row>}
         <Row label='Permissions'>
           <PermissionBadges permissions={a.permissions} />
         </Row>
-        <Row label='Groups'>{a.groups.length ? a.groups.map((g) => g.name).join(', ') : none}</Row>
+        <Row label='Groups'>{a.groups.length ? a.groups.map((g) => g.name).join(', ') : <Dash />}</Row>
         {a.via === 'oidc' && (
           <Row label='Provider groups'>
             {a.sso_groups.length ? (
               <span className='flex flex-wrap gap-1'>
                 {a.sso_groups.map((g) => (
-                  <span key={g} className='badge'>
+                  <Badge key={g} variant='secondary'>
                     {g}
-                  </span>
+                  </Badge>
                 ))}
               </span>
             ) : (
-              none
+              <Dash />
             )}
           </Row>
         )}
@@ -63,7 +61,6 @@ function Profile({ a, provider }: { a: AccountInfo; provider: string }) {
 function ZoneAccess({ a }: { a: AccountInfo }) {
   const { me } = useSession();
   const rank = (l: ZoneLevel) => ZONE_LEVELS.findIndex((x) => x.id === l);
-  // one row per zone, with the highest level and every group that shares it
   const zones = new Map<string, { id: string; name: string; level: ZoneLevel; from: string[] }>();
   for (const g of a.groups)
     for (const z of g.zones) {
@@ -76,40 +73,39 @@ function ZoneAccess({ a }: { a: AccountInfo }) {
     }
   const rows = [...zones.values()].sort((x, y) => x.name.localeCompare(y.name));
   const all = can(me, 'zone_admin') ? 'Zone admin gives you Manage access to every zone.' : can(me, 'cluster_viewer') ? 'Cluster viewer lets you view every zone.' : null;
-  // with access to every zone, an empty list would only be noise
   if (all && rows.length === 0) return <Card title='Zone access' sub={all} />;
   return (
-    <Card title='Zone access' sub={all ? `${all} Your groups add:` : 'The zones your groups share with you.'}>
+    <Card title='Zone access' flush sub={all ? `${all} Your groups add:` : 'The zones your groups share with you.'}>
       {rows.length === 0 ? (
-        <Empty icon={<Globe />} title='No zones yet'>
-          <p>A user admin can add you to a group that shares zones.</p>
+        <Empty icon={<GlobeHemisphereWestIcon />} title='No shared zones yet'>
+          <p>Ask a user admin to add you to a group that shares zones.</p>
         </Empty>
       ) : (
-        <div className='overflow-x-auto'>
-          <table className='tbl'>
-            <thead>
-              <tr>
-                <th>Zone</th>
-                <th>Access</th>
-                <th>From</th>
-              </tr>
-            </thead>
-            <tbody>
+        <div className='overflow-x-auto border-t border-kumo-fill'>
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>Zone</Table.Head>
+                <Table.Head>Access</Table.Head>
+                <Table.Head>From</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
               {rows.map((z) => (
-                <tr key={z.id} className='hover:bg-[#fafbfc]'>
-                  <td>
-                    <Link to={`/zones/${z.id}`} className='font-semibold'>
+                <Table.Row key={z.id}>
+                  <Table.Cell>
+                    <Link to={`/zones/${z.id}`} className='font-medium'>
                       {z.name}
                     </Link>
-                  </td>
-                  <td>
+                  </Table.Cell>
+                  <Table.Cell>
                     <ZoneLevelBadge level={z.level} />
-                  </td>
-                  <td className='text-small text-muted'>{z.from.join(', ')}</td>
-                </tr>
+                  </Table.Cell>
+                  <Table.Cell className='text-kumo-subtle'>{z.from.join(', ')}</Table.Cell>
+                </Table.Row>
               ))}
-            </tbody>
-          </table>
+            </Table.Body>
+          </Table>
         </div>
       )}
     </Card>
@@ -123,19 +119,21 @@ function PasswordCard({ a, provider }: { a: AccountInfo; provider: string }) {
   const [again, setAgain] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const formId = useId();
+  const tooShort = next && next.length < MIN_PASSWORD ? `Use at least ${MIN_PASSWORD} characters.` : undefined;
+  const mismatch = again && (!next.startsWith(again) || again.length >= next.length) && again !== next ? 'The new passwords do not match.' : undefined;
+  const ok = !!current && !!next && !tooShort && again === next;
 
   if (!a.can_change_password) {
     return (
       <Card title='Password'>
-        <div className='px-5 py-4.5'>
-          <Notice>
-            {a.via === 'oidc'
-              ? `You sign in with ${provider || 'single sign-on'}. Change your password there.`
-              : a.via === 'token'
-                ? 'API tokens have no password.'
-                : 'Password sign-in is turned off, so passwords can’t be changed. A user admin can turn it back on under Users & groups.'}
-          </Notice>
-        </div>
+        <Notice>
+          {a.via === 'oidc'
+            ? `You sign in with ${provider || 'single sign-on'}. Change your password there.`
+            : a.via === 'token'
+              ? 'API tokens have no password.'
+              : "Password sign-in is turned off, so passwords can't be changed. A user admin can turn it back on under Users & groups."}
+        </Notice>
       </Card>
     );
   }
@@ -143,7 +141,7 @@ function PasswordCard({ a, provider }: { a: AccountInfo; provider: string }) {
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if (next !== again) return setError('The new passwords don’t match.');
+    if (!ok || busy) return;
     setBusy(true);
     try {
       await api.put('/api/auth/password', { current_password: current, new_password: next });
@@ -159,24 +157,27 @@ function PasswordCard({ a, provider }: { a: AccountInfo; provider: string }) {
   };
 
   return (
-    <Card title='Password' sub='Changing it signs you out everywhere else.'>
-      <form className='flex flex-col gap-4 px-5 py-4.5' onSubmit={save}>
+    <Card
+      title='Password'
+      sub='Changing it signs you out everywhere else.'
+      footer={
+        <Button variant='primary' type='submit' form={formId} loading={busy} disabled={!ok}>
+          Change password
+        </Button>
+      }
+    >
+      <form id={formId} className='flex flex-col gap-4' onSubmit={save}>
         <FormError>{error}</FormError>
-        <div className='grid max-w-130 grid-cols-1 gap-4'>
+        <div className='grid grid-cols-2 gap-4 *:col-start-1 max-sm:grid-cols-1'>
           <Field label='Current password'>
             <input className='input' type='password' autoComplete='current-password' value={current} onChange={(e) => setCurrent(e.target.value)} />
           </Field>
-          <Field label='New password' hint={`At least ${MIN_PASSWORD} characters.`}>
+          <Field label='New password' error={tooShort} hint={`At least ${MIN_PASSWORD} characters.`}>
             <input className='input' type='password' autoComplete='new-password' value={next} onChange={(e) => setNext(e.target.value)} />
           </Field>
-          <Field label='New password again'>
+          <Field label='Repeat the new password' error={mismatch}>
             <input className='input' type='password' autoComplete='new-password' value={again} onChange={(e) => setAgain(e.target.value)} />
           </Field>
-        </div>
-        <div>
-          <button className='btn btn-primary' type='submit' disabled={busy || !current || !next || !again}>
-            {busy ? 'Changing…' : 'Change password'}
-          </button>
         </div>
       </form>
     </Card>
@@ -188,8 +189,7 @@ export default function Account() {
   const config = useLoad(() => api.get<AuthConfig>('/api/auth/config'));
   const provider = config.data?.provider_name ?? '';
   return (
-    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
-      <PageHead title='Your account' sub='Who you are signed in as, what you may do, and your password.' />
+    <Page title='Your account' sub='Who you are signed in as, what you may do, and your password.' docs='users-and-access'>
       {!account.data ? (
         <LoadState error={account.error} retry={account.reload} what='your account' />
       ) : (
@@ -199,6 +199,6 @@ export default function Account() {
           <PasswordCard a={account.data} provider={provider} />
         </>
       )}
-    </div>
+    </Page>
   );
 }

@@ -44,7 +44,8 @@ pub(super) fn harness_with(auth: impl FnOnce(Arc<Db>) -> Auth) -> Harness {
         crate::acme::Acme::lets_encrypt(),
     );
     let analytics =
-        crate::analytics::Analytics::new(&db, store.clone(), registry.clone(), true).unwrap();
+        crate::analytics::Analytics::new(&db, store.clone(), registry.clone(), "dns1", true)
+            .unwrap();
     let app = App {
         store,
         engine,
@@ -178,7 +179,6 @@ async fn wrong_passwords_get_rate_limited() {
 async fn logout_needs_the_csrf_header() {
     let h = harness();
     let cookie = h.login("admin", ADMIN_PASSWORD, "192.0.2.1").await.unwrap();
-    // cross-site form post, no X-Requested-With
     let req = Request::post("/api/auth/logout")
         .header(header::COOKIE, format!("{COOKIE}={cookie}"))
         .body(Body::empty())
@@ -197,8 +197,6 @@ async fn logout_needs_the_csrf_header() {
         .await;
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
 }
-
-// single sign-on
 
 use crate::oidc_mock::MockIdp;
 
@@ -322,7 +320,7 @@ async fn sso_settings_are_checked_before_saving() {
     let r = h.put_sso(s, &admin).await;
     assert!(error_of(&r).contains("client secret"), "{}", r.json);
 
-    // nothing listens there so discovery fails
+    // nothing listens on :9
     let mut s = sso_settings(&idp);
     s["issuer"] = json!("http://127.0.0.1:9");
     let r = h.put_sso(s, &admin).await;
@@ -623,8 +621,6 @@ async fn viewers_cant_see_the_sso_settings() {
     let r = h.put_sso(json!({ "enabled": false }), &viewer).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
-
-// permissions and groups
 
 impl Harness {
     async fn as_admin(&self, method: &str, path: &str, body: Option<Value>, admin: &str) -> Resp {
@@ -1031,8 +1027,6 @@ async fn sso_groups_put_people_in_groups() {
         json!(["it-staff"])
     );
 }
-
-// own account
 
 fn cookie_of(r: &Resp) -> String {
     let set = r.headers[header::SET_COOKIE].to_str().unwrap();

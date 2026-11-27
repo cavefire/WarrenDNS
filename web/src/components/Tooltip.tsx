@@ -129,7 +129,7 @@ export function TooltipLayer() {
       ref={box}
       id={id.current}
       role='tooltip'
-      className={`pointer-events-none fixed z-100 max-w-[320px] rounded-md bg-fg px-2.5 py-1.5 text-xs leading-[1.4] font-medium wrap-break-word whitespace-pre-line text-white shadow-[0_4px_14px_rgba(0,0,0,.2)] ${pos ? 'tip-in' : 'invisible'}`}
+      className={`pointer-events-none fixed z-100 max-w-[320px] rounded-lg bg-kumo-base px-2.5 py-1.5 text-sm wrap-break-word whitespace-pre-line text-kumo-default shadow-lg ring ring-kumo-line ${pos ? 'tip-in' : 'invisible'}`}
       style={pos ? { top: pos.top, left: pos.left, ['--tip-from' as string]: pos.below ? '-3px' : '3px' } : { top: 0, left: 0 }}
     >
       {tip.text}

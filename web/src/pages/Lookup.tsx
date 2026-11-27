@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Badge, Button, Input, Select, Table } from '@cloudflare/kumo';
+import { MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, type LookupResult } from '../api';
-import { Card, Field, FormError, PageHead, errMsg, sentence } from '../components/ui';
+import { Card, FormError, Page, TypeBadge, errMsg, sentence } from '../components/ui';
 
-const STATUS: Record<string, [string, string]> = {
+type BadgeVariant = 'error' | 'info' | 'success' | 'outline' | 'secondary' | 'warning';
+
+const STATUS: Record<string, [BadgeVariant, string]> = {
   local: ['info', 'Answered from a local zone'],
-  blocked: ['danger', 'Blocked'],
-  cached: ['ok', 'Answered from cache'],
-  forwarded: ['accent', 'Answered by a conditional forwarder'],
-  upstream: ['', 'Answered by an upstream resolver'],
-  refused: ['warn', 'Refused'],
-  error: ['warn', 'Failed'],
+  blocked: ['error', 'Blocked'],
+  cached: ['success', 'Answered from cache'],
+  forwarded: ['outline', 'Answered by a conditional forwarder'],
+  upstream: ['secondary', 'Answered by an upstream resolver'],
+  refused: ['warning', 'Refused'],
+  error: ['warning', 'Failed'],
 };
+
+const TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'NS', 'PTR', 'SOA', 'CAA', 'HTTPS'];
 
 export default function Lookup() {
   const [params] = useSearchParams();
@@ -42,93 +47,92 @@ export default function Lookup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [badge, label] = res ? (STATUS[res.status] ?? ['', res.status]) : ['', ''];
+  const [badge, label] = res ? (STATUS[res.status] ?? (['secondary', res.status] as const)) : (['secondary', ''] as const);
+  const records = res ? [...res.answers.map((r) => ['Answer', r] as const), ...res.authority.map((r) => ['Authority', r] as const)] : [];
   return (
-    <div className='mx-auto flex w-full max-w-310 flex-col gap-5'>
-      <PageHead title='Lookup tool' sub='Resolve a name the way a given client would, and see every step: access control, local zones, client policy, blocking, forwarders, cache and upstreams.' />
-      <div className='rounded-lg border border-line bg-surface shadow-card'>
-        <div className='p-5'>
-          <div className='grid grid-cols-[minmax(220px,2fr)_120px_minmax(160px,1fr)_auto] items-start gap-3 max-md:grid-cols-1' onKeyDown={(e) => e.key === 'Enter' && run()}>
-            <Field label='Name'>
-              <input className='input' autoFocus placeholder='nas.home.lan or ads.example.com' value={name} onChange={(e) => setName(e.target.value)} />
-            </Field>
-            <Field label='Type'>
-              <select className='input' value={type} onChange={(e) => setType(e.target.value)}>
-                {['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'NS', 'PTR', 'SOA', 'CAA', 'HTTPS'].map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label='As client'>
-              <input className='input' placeholder='127.0.0.1' value={client} onChange={(e) => setClient(e.target.value)} />
-            </Field>
-            <button className='btn btn-primary self-end' disabled={busy || !name.trim()} onClick={run}>
-              <Search /> Look up
-            </button>
-          </div>
-        </div>
-      </div>
+    <Page
+      title='Lookup tool'
+      sub='Resolve a name the way a given client would, and see every step: access control, local zones, client policy, blocking, forwarders, cache and upstreams.'
+      docs='guides/query-log-and-lookup'
+    >
+      <Card title='Look up a name'>
+        <form
+          className='grid grid-cols-[minmax(220px,2fr)_130px_minmax(160px,1fr)_auto] items-end gap-3 max-md:grid-cols-1'
+          onSubmit={(e) => {
+            e.preventDefault();
+            run();
+          }}
+        >
+          <Input label='Name' autoFocus placeholder='nas.home.lan or ads.example.com' value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} />
+          <Select label='Type' className='w-full' value={type} onValueChange={(v: string | null) => v && setType(v)} items={TYPES.map((t) => ({ value: t, label: t }))} />
+          <Input label='As client' required={false} placeholder='127.0.0.1' value={client} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setClient(e.target.value)} />
+          <Button type='submit' variant='primary' icon={<MagnifyingGlassIcon />} disabled={!name.trim()} loading={busy}>
+            Look up
+          </Button>
+        </form>
+      </Card>
       <FormError>{error}</FormError>
       {res && (
         <>
           <Card
             title={
-              <span className='flex flex-wrap items-center gap-2.5'>
-                <span className={`badge ${badge}`}>{sentence(res.status)}</span>
+              <span className='flex flex-wrap items-center gap-2.5 text-kumo-default'>
+                <Badge variant={badge}>{sentence(res.status)}</Badge>
                 {label}
               </span>
             }
             actions={
-              <span className='text-muted text-small'>
+              <span className='text-sm text-kumo-subtle'>
                 {res.rcode}
                 {res.authoritative && ' · Authoritative'}
                 {res.authentic_data && ' · DNSSEC validated'}
               </span>
             }
+            flush
           >
             <ol>
               {res.steps.map((s, i) => (
-                <li key={i} className='grid grid-cols-[110px_1fr] items-baseline gap-3.5 border-b border-line-soft px-5 py-2.5 last:border-b-0'>
-                  <span className='text-[11.5px] font-semibold tracking-wider text-muted uppercase'>{s.stage}</span>
-                  <span>{s.detail}</span>
+                <li key={i} className='grid grid-cols-[120px_1fr] items-baseline gap-3.5 border-b border-kumo-fill px-4 py-2.5 last:border-b-0 max-sm:grid-cols-1 max-sm:gap-1'>
+                  <span className='text-sm font-medium text-kumo-subtle'>{s.stage === 'acl' ? 'Access control' : sentence(s.stage)}</span>
+                  <span className='min-w-0 wrap-break-word'>{s.detail}</span>
                 </li>
               ))}
             </ol>
           </Card>
-          <Card title='Answer'>
-            {res.answers.length === 0 && res.authority.length === 0 ? (
-              <div className='p-5 text-muted'>No records ({res.rcode}).</div>
+          <Card title='Answer' flush>
+            {records.length === 0 ? (
+              <div className='px-4 py-3 text-kumo-subtle'>No records ({res.rcode}).</div>
             ) : (
               <div className='overflow-x-auto'>
-                <table className='tbl'>
-                  <thead>
-                    <tr>
-                      <th>Section</th>
-                      <th>Name</th>
-                      <th>Type</th>
-                      <th className='text-right tabular-nums'>TTL</th>
-                      <th>Data</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...res.answers.map((r) => ['Answer', r] as const), ...res.authority.map((r) => ['Authority', r] as const)].map(([sec, r], i) => (
-                      <tr key={i} className='hover:bg-[#fafbfc]'>
-                        <td className='text-faint'>{sec}</td>
-                        <td className='font-mono text-small'>{r.name}</td>
-                        <td>
-                          <span className='badge type'>{r.type}</span>
-                        </td>
-                        <td className='text-right tabular-nums'>{r.ttl}</td>
-                        <td className='font-mono text-small break-all max-w-115'>{r.data}</td>
-                      </tr>
+                <Table>
+                  <Table.Header>
+                    <Table.Row>
+                      <Table.Head className='w-28'>Section</Table.Head>
+                      <Table.Head>Name</Table.Head>
+                      <Table.Head className='w-24'>Type</Table.Head>
+                      <Table.Head className='w-24 text-right'>TTL</Table.Head>
+                      <Table.Head>Data</Table.Head>
+                    </Table.Row>
+                  </Table.Header>
+                  <Table.Body>
+                    {records.map(([sec, r], i) => (
+                      <Table.Row key={i}>
+                        <Table.Cell className='text-kumo-subtle'>{sec}</Table.Cell>
+                        <Table.Cell className='font-mono text-sm'>{r.name}</Table.Cell>
+                        <Table.Cell>
+                          <TypeBadge type={r.type} />
+                        </Table.Cell>
+                        <Table.Cell className='text-right tabular-nums'>{r.ttl}</Table.Cell>
+                        <Table.Cell className='max-w-115 font-mono text-sm wrap-anywhere'>{r.data}</Table.Cell>
+                      </Table.Row>
                     ))}
-                  </tbody>
-                </table>
+                  </Table.Body>
+                </Table>
               </div>
             )}
           </Card>
         </>
       )}
-    </div>
+    </Page>
   );
 }

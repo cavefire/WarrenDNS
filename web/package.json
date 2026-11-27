@@ -13,7 +13,9 @@
     "lint:tailwind": "node scripts/check-tailwind.mjs"
   },
   "dependencies": {
-    "lucide-react": "^1.89.0",
+    "@cloudflare/kumo": "^2.20.0",
+    "@fontsource-variable/inter": "^5.3.1",
+    "@phosphor-icons/react": "^2.1.10",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.0.0"
