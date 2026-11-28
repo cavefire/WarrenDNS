@@ -116,7 +116,10 @@ try {
     window.fetch = async (...a) => {
       const r = await fetch0(...a);
       if (!String(a[0]?.url ?? a[0]).includes('/api/nodes')) return r;
-      const j = await r.clone().json().catch(() => null);
+      const j = await r
+        .clone()
+        .json()
+        .catch(() => null);
       if (!j?.nodes) return r;
       for (const n of j.nodes) {
         if (n.system && systems[n.name]) Object.assign(n.system, systems[n.name]);
@@ -130,28 +133,28 @@ try {
   await page.waitForSelector('#p');
   await page.type('#p', PASSWORD);
   await page.keyboard.press('Enter');
-  await page.waitForSelector('nav[aria-label="Main"]', { timeout: 15000 });
+  await page.waitForSelector('#main-nav', { timeout: 15000 });
 
   const zones = await call('GET', '/api/zones');
   const zoneId = (name) => zones.find((z) => z.name === name).id;
   const clickRow = (text) =>
     page.evaluate((text) => {
-      [...document.querySelectorAll('tbody tr')].find((r) => r.innerText.toLowerCase().includes(text))?.click();
+      const row = [...document.querySelectorAll('tbody tr')].find((r) => r.innerText.toLowerCase().includes(text));
+      (row?.querySelector('button[aria-expanded]') ?? row)?.click();
     }, text);
 
   const SHOTS = {
-    dashboard: [
+    'dashboard': [
       '/',
       async () => {
         await topUp(CONTROLLER, await dns2(), (await call('GET', '/api/stats?hours=1')).series, startMinute - 59);
         await page.reload({ waitUntil: 'networkidle0' });
-        await page.select('select[aria-label="Time range"]', '24');
       },
     ],
-    zone: [`/zones/${zoneId('home.lan')}`],
+    'zone': [`/zones/${zoneId('home.lan')}`],
     'override-zone': [`/zones/${zoneId('example.com')}`],
-    querylog: ['/querylog', () => clickRow('blocked')],
-    lookup: [
+    'querylog': ['/querylog', () => clickRow('blocked')],
+    'lookup': [
       '/lookup',
       async () => {
         const input = await page.$('input');
@@ -161,17 +164,17 @@ try {
         await page.keyboard.press('Enter');
       },
     ],
-    blocklists: ['/blocklists'],
-    rules: ['/rules'],
-    clients: ['/clients'],
-    upstreams: ['/upstreams'],
-    forwarders: ['/forwarders'],
-    tls: ['/tls'],
-    access: ['/access'],
-    settings: ['/settings'],
-    backup: ['/backup'],
-    audit: ['/audit'],
-    nodes: [
+    'blocklists': ['/blocklists'],
+    'rules': ['/rules'],
+    'clients': ['/clients'],
+    'upstreams': ['/upstreams'],
+    'forwarders': ['/forwarders'],
+    'tls': ['/tls'],
+    'access': ['/access'],
+    'settings': ['/settings'],
+    'backup': ['/backup'],
+    'audit': ['/audit'],
+    'nodes': [
       '/nodes',
       async () => {
         const end = Date.now() + 12_000;
@@ -226,7 +229,8 @@ try {
     await page.goto(hosts.dns3.url + '/', { waitUntil: 'networkidle0' });
     await sleep(1000);
     const box = await page.evaluate(() => {
-      const card = document.querySelector('h2').closest('div.rounded-lg, form, section') ?? document.querySelector('h2').parentElement;
+      const h = document.querySelector('h1, h2');
+      const card = h.closest('div.rounded-lg, form, section') ?? h.parentElement;
       const logo = document.querySelector('svg');
       const a = card.getBoundingClientRect();
       const b = logo.getBoundingClientRect();
