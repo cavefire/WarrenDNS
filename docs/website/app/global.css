@@ -1,0 +1,258 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/*
+ * The look of warrendns.net (../../warrendns website, src/styles/global.css): warm dark first with light as an option,
+ * one orange accent, Hanken Grotesk and JetBrains Mono, hairlines, pill buttons and dashed details.
+ */
+
+@theme {
+  --font-sans: 'Hanken Grotesk Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* the tokens of the website, light */
+:root {
+  --canvas: #fffbf5;
+  --base: #fff;
+  --elevated: #f7f0e8;
+  --tint: rgb(31 29 28 / 0.05);
+  --line: rgb(31 29 28 / 0.13);
+  --line-strong: rgb(31 29 28 / 0.24);
+  --dot: rgb(31 29 28 / 0.1);
+  --text: #1f1d1c;
+  --bright: #151414;
+  --subtle: #6f6762;
+  --accent: #f6821f;
+  --accent-fill: #f0712a;
+  --accent-text: #c4500c;
+  --on-accent: #fffbf5;
+
+  --color-fd-background: var(--canvas);
+  --color-fd-foreground: var(--text);
+  --color-fd-muted: var(--elevated);
+  --color-fd-muted-foreground: var(--subtle);
+  --color-fd-popover: var(--base);
+  --color-fd-popover-foreground: var(--text);
+  --color-fd-card: var(--base);
+  --color-fd-card-foreground: var(--text);
+  --color-fd-border: var(--line);
+  --color-fd-primary: var(--accent-text);
+  --color-fd-primary-foreground: var(--on-accent);
+  --color-fd-secondary: var(--elevated);
+  --color-fd-secondary-foreground: var(--text);
+  --color-fd-accent: var(--tint);
+  --color-fd-accent-foreground: var(--bright);
+  --color-fd-ring: var(--accent);
+  --color-fd-overlay: rgb(21 20 20 / 0.35);
+  --color-fd-info: #2f5fc4;
+  --color-fd-warning: var(--accent-text);
+  --color-fd-success: #1f8a4c;
+}
+
+/* dark */
+.dark {
+  --canvas: #151414;
+  --base: #191817;
+  --elevated: #1d1c1b;
+  --tint: rgb(240 227 222 / 0.06);
+  --line: rgb(240 227 222 / 0.125);
+  --line-strong: rgb(240 227 222 / 0.22);
+  --dot: rgb(240 227 222 / 0.09);
+  --text: #f0e3de;
+  --bright: #fffbf5;
+  --subtle: #9a9390;
+  --accent-text: #ff8a3d;
+
+  --color-fd-background: var(--canvas);
+  --color-fd-foreground: var(--text);
+  --color-fd-muted: var(--elevated);
+  --color-fd-muted-foreground: var(--subtle);
+  --color-fd-popover: var(--elevated);
+  --color-fd-popover-foreground: var(--text);
+  --color-fd-card: var(--base);
+  --color-fd-card-foreground: var(--text);
+  --color-fd-border: var(--line);
+  --color-fd-primary: var(--accent-text);
+  --color-fd-primary-foreground: #151414;
+  --color-fd-secondary: var(--elevated);
+  --color-fd-secondary-foreground: var(--text);
+  --color-fd-accent: var(--tint);
+  --color-fd-accent-foreground: var(--bright);
+  --color-fd-ring: var(--accent);
+  --color-fd-overlay: rgb(0 0 0 / 0.5);
+  --color-fd-info: #7fa7f5;
+  --color-fd-warning: var(--accent-text);
+  --color-fd-success: #6fcf97;
+}
+/* the sidebar has the same colours as the page */
+.dark #nd-sidebar {
+  --color-fd-muted: var(--elevated);
+  --color-fd-secondary: var(--elevated);
+  --color-fd-muted-foreground: var(--subtle);
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in oklch, var(--accent) 35%, transparent);
+}
+
+:focus-visible {
+  outline-color: var(--accent);
+}
+
+/* ---------- header and brand ---------- */
+
+.warren-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--bright);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.warren-brand svg {
+  width: 26px;
+  height: 26px;
+}
+.warren-brand-tag {
+  padding: 1px 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* the dashed rule under the header, as on warrendns.net */
+#nd-nav,
+#nd-subnav,
+header#nd-nav {
+  border-bottom-color: transparent;
+  background-image: linear-gradient(to right, var(--line) 50%, transparent 50%);
+  background-size: 22px 1px;
+  background-repeat: repeat-x;
+  background-position: bottom;
+}
+
+/* ---------- docs content ---------- */
+
+.prose {
+  --tw-prose-body: var(--text);
+  --tw-prose-headings: var(--bright);
+  --tw-prose-links: var(--accent-text);
+  --tw-prose-bold: var(--bright);
+  --tw-prose-code: var(--bright);
+  --tw-prose-quotes: var(--text);
+  --tw-prose-counters: var(--subtle);
+  --tw-prose-bullets: var(--line-strong);
+  --tw-prose-hr: var(--line);
+  --tw-prose-th-borders: var(--line);
+  --tw-prose-td-borders: var(--line);
+  font-size: 16px;
+  line-height: 1.7;
+}
+.prose :where(h1, h2, h3, h4) {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.prose :where(h2) {
+  letter-spacing: -0.025em;
+}
+.prose :where(a):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in oklch, currentColor 45%, transparent);
+}
+.prose :where(a):not(:where([class~='not-prose'], [class~='not-prose'] *)):hover {
+  text-decoration-color: currentColor;
+}
+.prose :where(h1, h2, h3, h4, h5, h6) a {
+  color: inherit !important;
+  font-weight: inherit !important;
+  text-decoration: none !important;
+}
+.prose :where(:not(pre) > code):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--tint);
+  font-size: 0.88em;
+}
+/* screenshots get a frame, features.png and cluster.png have their own */
+.prose img:not([src*='features']):not([src*='cluster']) {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+/* tables: hairlines */
+.prose :where(table) {
+  font-size: 15px;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--bright);
+}
+/* the page title */
+#nd-page h1 {
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+/* code blocks: the website's windows */
+figure.shiki {
+  border-color: var(--line);
+  border-radius: 12px;
+  background: var(--base);
+}
+
+/* the sidebar: the selected page in orange */
+#nd-sidebar a[data-active='true'] {
+  color: var(--accent-text);
+  background: color-mix(in oklch, var(--accent) 12%, transparent);
+}
+/* the sidebar's group headings, like the website's eyebrows (not the version menu, its button has <p>s too) */
+#nd-sidebar p:not(button p, :has(a)) {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* ---------- preview banner (components/site-scripts.tsx) ---------- */
+
+.preview-banner {
+  position: relative;
+  z-index: 50;
+  padding: 0.5rem 1rem;
+  background: repeating-linear-gradient(-45deg, #f5a623, #f5a623 14px, #f0b443 14px, #f0b443 28px);
+  color: #1c1e21;
+  font-size: 0.95rem;
+  text-align: center;
+}
+.preview-banner a {
+  color: inherit;
+  text-decoration: underline;
+}

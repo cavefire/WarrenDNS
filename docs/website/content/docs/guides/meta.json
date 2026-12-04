@@ -1,0 +1,11 @@
+{
+  "pages": [
+    "zones-and-records",
+    "override-zones",
+    "upstreams-and-forwarding",
+    "filtering",
+    "query-log-and-lookup",
+    "nodes-and-protocols",
+    "dns-over-tls"
+  ]
+}

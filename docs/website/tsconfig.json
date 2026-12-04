@@ -1,16 +1,24 @@
-// This file is not used by "docusaurus start/build" commands.
-// It is here to improve your IDE experience (type-checking, autocompletion...),
-// and can also run the package.json "typecheck" script manually.
 {
-  "extends": "@docusaurus/tsconfig",
   "compilerOptions": {
-    // TypeScript 7 removed baseUrl, which @docusaurus/tsconfig still sets: unset it and
-    // declare @site/* here, paths are relative to the tsconfig that declares them
-    "baseUrl": null,
+    "target": "ESNext",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
     "paths": {
-      "@site/*": ["./*"]
+      "@/*": ["./*"]
     },
-    "strict": true
+    "plugins": [{ "name": "next" }]
   },
-  "exclude": [".docusaurus", "build"]
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
+  "exclude": ["node_modules", "build", "out"]
 }

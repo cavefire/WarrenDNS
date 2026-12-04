@@ -79,12 +79,12 @@ jobs:
         if: steps.seen.outputs.cache-hit != 'true' || inputs.force
         run: |
           node tools/screenshots/compare.mjs docs/images
-          node tools/screenshots/compare.mjs docs/website/static/img
+          node tools/screenshots/compare.mjs docs/website/public/img
 
       - name: Commit
         if: steps.seen.outputs.cache-hit != 'true' || inputs.force
         run: |
-          git add docs/images docs/website/static/img
+          git add docs/images docs/website/public/img
           if git diff --cached --quiet; then
             echo "no screenshot changed"
             exit 0

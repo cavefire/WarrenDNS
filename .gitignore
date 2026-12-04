@@ -6,7 +6,9 @@
 /tools/screenshots/node_modules
 /docs/website/node_modules
 /docs/website/build
-/docs/website/.docusaurus
+/docs/website/.next
+/docs/website/.source
+/docs/website/out
 /tools/e2e/node_modules
 /tools/e2e/out
 

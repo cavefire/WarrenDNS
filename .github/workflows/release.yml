@@ -197,7 +197,7 @@ jobs:
           PACKAGES_PASSWORD: ${{ secrets.PACKAGES_PASSWORD }}
         run: .github/scripts/packages.sh "${{ needs.build.outputs.version }}" release
 
-  # npm ci and docusaurus run here, so this job gets no deploy secrets
+  # runs scripts of the repo, so this job gets no deploy secrets
   docs-version:
     needs: [build, release]
     runs-on: ubuntu-24.04
@@ -219,8 +219,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: docs/website/package-lock.json
 
       - name: Add version to the docs
         id: version
@@ -231,21 +229,21 @@ jobs:
             echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          npm ci --no-audit --no-fund
-          git restore --source="$GITHUB_SHA" --worktree -- docs sidebars.ts
-          npx docusaurus docs:version "$VERSION"
-          git restore --source=HEAD --worktree -- docs sidebars.ts
+          # snapshot the docs of the released commit, main may have moved on
+          git restore --source="$GITHUB_SHA" --worktree -- content/docs
+          node scripts/version.mjs "$VERSION"
+          git restore --source=HEAD --worktree -- content/docs
           if [[ "$VERSION" != *-* ]]; then
             for old in $(jq -r '.[] | select(contains("-"))' versions.json); do
               base="${old%%-*}"
               if [ "$(printf '%s\n%s\n' "$base" "$VERSION" | sort -V | tail -1)" = "$VERSION" ]; then
                 echo "removing pre-release $old from the docs"
-                rm -rf "versioned_docs/version-$old" "versioned_sidebars/version-$old-sidebars.json"
+                rm -rf "content/versions/$old"
                 jq --arg v "$old" 'map(select(. != $v))' versions.json > versions.tmp && mv versions.tmp versions.json
               fi
             done
           fi
-          git add -A versioned_docs versioned_sidebars versions.json
+          git add -A content/versions versions.json
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git commit -m "Add docs for version $VERSION"

@@ -26,20 +26,30 @@ CI runs the same checks plus the end-to-end test in `tools/e2e`.
 
 - Keep a pull request to one change. Refactoring next to a fix makes it hard to review.
 - Add or update tests for what you change.
-- If the change affects users, update the docs in `docs/website/docs` in the same pull request.
+- If the change affects users, update the docs in `docs/website/content/docs` in the same pull request.
 - Commit subjects end up in the release notes, so keep them short and readable. With a conventional-commit
   prefix they're sorted into sections: `fix: PTR answers for /31 networks`, `feat: ...`, `docs: ...`.
 - Use npm for the frontend and the docs, and don't commit other lockfiles.
 
 ## Docs
 
-The documentation is a Docusaurus site in `docs/website`. Run it locally with:
+The documentation is a [Fumadocs](https://fumadocs.dev) site (Next.js, exported as static files) in `docs/website`. Run it locally with:
 
 ```sh
 cd docs/website
 npm ci
-npm start
+npm run dev
 ```
+
+- Pages are MDX files in `content/docs`. The `title` in the frontmatter is the heading of the page, an optional
+  `navTitle` the shorter name in the sidebar. Link other pages by their file, like `[Clustering](./clustering.mdx)`.
+- The order of the sidebar is in the `meta.json` files: `---Name---` starts a group, `...guides` puts the pages of a
+  folder in its place.
+- Screenshots go to `public/img` and are linked as `/img/<name>.png`.
+- `content/versions/<version>` are the docs of the releases. The release workflow adds them with
+  `node scripts/version.mjs <version>`; fix them only for mistakes in that release.
+- `npm run build` writes the site to `build/`. `DOCS_CHANNEL=release npm run build` builds docs.warrendns.net: only the
+  releases, the newest at `/docs/`.
 
 ## License
 

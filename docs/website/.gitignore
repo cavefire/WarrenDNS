@@ -3,10 +3,13 @@
 
 # Production
 /build
+/out
 
 # Generated files
-.docusaurus
-.cache-loader
+.next
+.source
+next-env.d.ts
+*.tsbuildinfo
 
 # Misc
 .DS_Store
@@ -16,5 +19,3 @@
 .env.production.local
 
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*

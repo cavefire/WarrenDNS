@@ -1,5 +1,5 @@
 //   --only a,b     only these shots
-//   --out <dir>    default docs/images and docs/website/static/img
+//   --out <dir>    default docs/images and docs/website/public/img
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ const arg = (name, def) => {
   return i > 0 ? process.argv[i + 1] : def;
 };
 const ONLY = arg('only', '')?.split(',').filter(Boolean);
-const OUTS = arg('out') ? [path.resolve(arg('out'))] : [path.join(here, '../../docs/images'), path.join(here, '../../docs/website/static/img')];
+const OUTS = arg('out') ? [path.resolve(arg('out'))] : [path.join(here, '../../docs/images'), path.join(here, '../../docs/website/public/img')];
 const BIN = process.env.WARREN_BIN || path.join(here, '../../target/release/warrendns');
 const LOGS = path.join(here, 'out');
 const CHROME =

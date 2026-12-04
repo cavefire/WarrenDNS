@@ -1,6 +1,6 @@
 # Screenshots
 
-Makes the screenshots of the web UI in `docs/images` (README) and `docs/website/static/img` (docs site).
+Makes the screenshots of the web UI in `docs/images` (README) and `docs/website/public/img` (docs site).
 
 ```sh
 ./run.sh           # uses target/release/warrendns, builds it first if it is missing
