@@ -1,0 +1,10 @@
+{
+  "title": "Installation",
+  "defaultOpen": true,
+  "pages": [
+    "packages",
+    "docker",
+    "docker-compose",
+    "from-source"
+  ]
+}
