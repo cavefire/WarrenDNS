@@ -1,7 +1,7 @@
 name: Release
 
 # tags: v1.2.0 or v1.2.0-rc.1 (also -alpha.N, -beta.N), anything else fails
-# version comes from the tag, Cargo.toml doesn't have to match
+# version comes from the tag, Cargo.toml doesn't have to match. bump-version writes it to main afterwards
 on:
   release:
     types: [published]
@@ -32,9 +32,8 @@ jobs:
           if [ "$version" != "$cargo_version" ]; then
             # e.g. 1.2.1 drafted after 1.2.0 without a bump
             echo "::notice::building $version, Cargo.toml says $cargo_version"
-            sed -i "0,/^version = .*/s//version = \"$version\"/" Cargo.toml
-            sed -i "/^name = \"warrendns\"$/{n;s/^version = .*/version = \"$version\"/}" Cargo.lock
           fi
+          python3 .github/scripts/set_version.py "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -197,6 +196,39 @@ jobs:
           PACKAGES_PASSWORD: ${{ secrets.PACKAGES_PASSWORD }}
         run: .github/scripts/packages.sh "${{ needs.build.outputs.version }}" release
 
+  bump-version:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: bump-version
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Bump the version on main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          # main may have moved on: set the version again on top of it
+          for _ in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            python3 .github/scripts/set_version.py "$VERSION" --only-newer
+            if git diff --quiet; then
+              echo "main has $VERSION or newer already"
+              exit 0
+            fi
+            git commit -qam "chores: bump version to $VERSION"
+            git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
+
   # runs scripts of the repo, so this job gets no deploy secrets
   docs-version:
     needs: [build, release]
@@ -246,7 +278,7 @@ jobs:
           git add -A content/versions versions.json
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Add docs for version $VERSION"
+          git commit -m "docs: add docs for version $VERSION"
           # main may have moved on, new files don't conflict
           for _ in 1 2 3; do git pull --rebase -q origin main && git push origin HEAD:main && { echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; exit 0; }; sleep 5; done
           exit 1

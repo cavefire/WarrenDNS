@@ -4,6 +4,7 @@
 // DOCS_CHANNEL=release (docs.warrendns.net) builds only the released versions, the newest one that isn't a
 // pre-release at /docs/, the others at /docs/<version>/. Any other build (previews of main and pull requests) has the
 // docs of the branch at /docs/ and every release at /docs/<version>/.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -41,8 +42,26 @@ export const built = releaseChannel ? versions : [CURRENT, ...versions];
 /** URL segment of a version: none for the one at /docs/ */
 export const versionPrefix = (/** @type {string} */ v) => (v === latest ? [] : [v]);
 
+const git = (/** @type {string[]} */ args) => {
+  try {
+    return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+};
+
+function currentBuild() {
+  const env = process.env;
+  const pr = env.DOCS_PR || /\bpreview-(\d+)\./.exec(`${env.COOLIFY_FQDN ?? ''} ${env.COOLIFY_URL ?? ''}`)?.[1];
+  if (pr) return { label: `PR #${pr}`, description: `Docs of pull request #${pr}` };
+  const branch = env.COOLIFY_BRANCH || git(['rev-parse', '--abbrev-ref', 'HEAD']).replace(/^HEAD$/, '') || 'main';
+  const commit = (env.SOURCE_COMMIT || git(['rev-parse', 'HEAD'])).slice(0, 7);
+  return { label: commit ? `${branch} (${commit})` : branch, description: `Docs of the ${branch} branch` };
+}
+const current = currentBuild();
+
 export function versionLabel(/** @type {string} */ v) {
-  if (v === CURRENT) return 'Next (main)';
+  if (v === CURRENT) return current.label;
   return prerelease(v) ? `${v} (pre-release)` : v;
 }
 
@@ -52,7 +71,7 @@ export function versionLabel(/** @type {string} */ v) {
  * @returns {{ description: string, notice?: 'old' | 'unreleased' }}
  */
 export function versionStatus(/** @type {string} */ v) {
-  if (v === CURRENT) return { description: 'Docs of the main branch' };
+  if (v === CURRENT) return { description: current.description };
   if (v === latest) return { description: 'Latest release' };
   if (!releaseChannel) return { description: prerelease(v) ? 'Pre-release' : 'Release' };
   return newestFirst(v, latest) < 0 ? { description: 'Pre-release', notice: 'unreleased' } : { description: 'Older release', notice: 'old' };

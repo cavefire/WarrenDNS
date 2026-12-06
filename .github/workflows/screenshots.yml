@@ -91,7 +91,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update the screenshots" -m "$(git diff --cached --name-only | sed 's#.*/#- #')"
+          git commit -m "docs: update the screenshots" -m "$(git diff --cached --name-only | sed 's#.*/#- #')"
           git push
 
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
