@@ -1,5 +1,6 @@
 {
   "name": "warrendns-screenshots",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Takes the README screenshots from a seeded demo cluster",
