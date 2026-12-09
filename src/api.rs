@@ -2695,18 +2695,66 @@ async fn delete_group(
 
 #[derive(rust_embed::Embed)]
 #[folder = "web/dist"]
+#[include = "*.gz"]
+#[include = "*.woff2"]
 #[allow_missing = true]
 struct Assets;
 
-pub async fn static_files(uri: Uri) -> Response {
+struct Asset {
+    data: std::borrow::Cow<'static, [u8]>,
+    gzip: bool,
+}
+
+fn asset(path: &str) -> Option<Asset> {
+    if path.is_empty() || path.ends_with(".gz") {
+        return None;
+    }
+    if let Some(f) = Assets::get(&format!("{path}.gz")) {
+        return Some(Asset {
+            data: f.data,
+            gzip: true,
+        });
+    }
+    Assets::get(path).map(|f| Asset {
+        data: f.data,
+        gzip: false,
+    })
+}
+
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .any(|item| {
+            let mut parts = item.split(';').map(str::trim);
+            let coding = parts.next().unwrap_or("");
+            let refused = parts.any(|p| {
+                p.strip_prefix("q=")
+                    .and_then(|q| q.parse::<f32>().ok())
+                    .is_some_and(|q| q <= 0.0)
+            });
+            (coding.eq_ignore_ascii_case("gzip") || coding == "*") && !refused
+        })
+}
+
+fn gunzip(data: &[u8]) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(data).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+pub async fn static_files(uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
     if path.starts_with("api/") {
         return ApiError(StatusCode::NOT_FOUND, "no such endpoint".into()).into_response();
     }
-    let (file, path) = match Assets::get(path).filter(|_| !path.is_empty()) {
-        Some(f) => (f, path.to_string()),
-        None => match Assets::get("index.html") {
-            Some(f) => (f, "index.html".to_string()),
+    let (file, path) = match asset(path) {
+        Some(f) => (f, path),
+        None => match asset("index.html") {
+            Some(f) => (f, "index.html"),
             None => {
                 return (
                     StatusCode::NOT_FOUND,
@@ -2716,13 +2764,13 @@ pub async fn static_files(uri: Uri) -> Response {
             }
         },
     };
-    let mime = mime_guess::from_path(&path).first_or_octet_stream();
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
     let cache = if path.starts_with("assets/") {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
     };
-    (
+    let mut res = (
         [
             (header::CONTENT_TYPE, mime.as_ref().to_string()),
             (header::CACHE_CONTROL, cache.to_string()),
@@ -2730,9 +2778,30 @@ pub async fn static_files(uri: Uri) -> Response {
             (header::X_FRAME_OPTIONS, "DENY".to_string()),
             (header::CONTENT_SECURITY_POLICY, "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'".to_string()),
         ],
-        file.data.into_owned(),
     )
-        .into_response()
+        .into_response();
+    if !file.gzip {
+        *res.body_mut() = axum::body::Body::from(file.data.into_owned());
+        return res;
+    }
+    res.headers_mut()
+        .insert(header::VARY, HeaderValue::from_static("accept-encoding"));
+    if accepts_gzip(&headers) {
+        res.headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        *res.body_mut() = axum::body::Body::from(file.data.into_owned());
+        return res;
+    }
+    match gunzip(&file.data) {
+        Ok(data) => {
+            *res.body_mut() = axum::body::Body::from(data);
+            res
+        }
+        Err(e) => {
+            tracing::error!("web UI: {path}: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2742,6 +2811,66 @@ mod auth_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn accept(v: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(header::ACCEPT_ENCODING, HeaderValue::from_str(v).unwrap());
+        h
+    }
+
+    #[test]
+    fn gzip_only_when_the_client_takes_it() {
+        assert!(accepts_gzip(&accept("gzip, deflate, br, zstd")));
+        assert!(accepts_gzip(&accept("br;q=1.0, GZIP;q=0.5")));
+        assert!(accepts_gzip(&accept("*")));
+        assert!(!accepts_gzip(&accept("br, deflate")));
+        assert!(!accepts_gzip(&accept("gzip;q=0")));
+        assert!(!accepts_gzip(&accept("identity")));
+        assert!(!accepts_gzip(&HeaderMap::new()));
+    }
+
+    async fn body(res: Response) -> Vec<u8> {
+        axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec()
+    }
+
+    #[tokio::test]
+    async fn web_ui_is_sent_gzipped_or_unpacked() {
+        // needs `npm run build` in web/, as the binary does
+        if asset("index.html").is_none() {
+            return;
+        }
+        let gz = static_files("/".parse().unwrap(), accept("gzip")).await;
+        assert_eq!(gz.status(), StatusCode::OK);
+        assert_eq!(gz.headers()[header::CONTENT_ENCODING], "gzip");
+        assert_eq!(gz.headers()[header::VARY], "accept-encoding");
+        let plain = static_files("/".parse().unwrap(), HeaderMap::new()).await;
+        assert!(plain.headers().get(header::CONTENT_ENCODING).is_none());
+        let html = body(plain).await;
+        assert!(String::from_utf8_lossy(&html).contains("<div id=\"root\""));
+        assert_eq!(gunzip(&body(gz).await).unwrap(), html);
+
+        // client-side routes get index.html
+        let route = static_files("/zones/example.com".parse().unwrap(), HeaderMap::new()).await;
+        assert_eq!(body(route).await, html);
+        // the .gz files are not reachable by name
+        let raw = static_files("/index.html.gz".parse().unwrap(), HeaderMap::new()).await;
+        assert_eq!(body(raw).await, html);
+    }
+
+    #[tokio::test]
+    async fn fonts_are_sent_as_they_are() {
+        let Some(font) = Assets::iter().find(|p| p.ends_with(".woff2")) else {
+            return;
+        };
+        let res = static_files(format!("/{font}").parse().unwrap(), accept("gzip")).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "font/woff2");
+        assert!(res.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(body(res).await, Assets::get(&font).unwrap().data.to_vec());
+    }
 
     #[test]
     fn editor_and_zone_file_agree_on_relative_targets() {

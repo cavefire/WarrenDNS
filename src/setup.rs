@@ -186,7 +186,7 @@ async fn status(AxState(s): AxState<S>) -> Json<serde_json::Value> {
     }))
 }
 
-async fn fallback(uri: Uri) -> Response {
+async fn fallback(uri: Uri, headers: axum::http::HeaderMap) -> Response {
     if uri.path().starts_with("/api/") {
         return SetupError(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -194,7 +194,7 @@ async fn fallback(uri: Uri) -> Response {
         )
         .into_response();
     }
-    crate::api::static_files(uri).await
+    crate::api::static_files(uri, headers).await
 }
 
 #[derive(Deserialize)]

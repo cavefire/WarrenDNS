@@ -31,7 +31,7 @@ rand = "0.10"
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
 rusqlite = { version = "0.43", features = ["bundled", "chrono", "serde_json"] }
-rust-embed = "8"
+rust-embed = { version = "8", features = ["include-exclude"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }

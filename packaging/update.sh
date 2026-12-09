@@ -23,9 +23,12 @@ if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W warrendns >/dev/null 2
     version() { dpkg-query -W -f '${Version}' warrendns; }
     before=$(version)
     export DEBIAN_FRONTEND=noninteractive
-    out=$(apt-get update -q 2>&1) || fail "apt-get update failed: $(tail_of "$out")"
+    warning=
+    out=$(apt-get update -q 2>&1) || warning=" (apt-get update failed: $(tail_of "$out"))"
     out=$(apt-get install -y -q --only-upgrade -o Dpkg::Options::=--force-confold warrendns 2>&1) \
-        || fail "apt-get install failed: $(tail_of "$out")"
+        || fail "apt-get install failed: $(tail_of "$out")$warning"
+    candidate=$(apt-cache policy warrendns 2>/dev/null | awk '/Candidate:/ { print $2 }')
+    [ "$candidate" != "$before" ] || warning="$warning (apt knows no newer version: is https://deb.public.creg.top in the apt sources?)"
 elif command -v rpm >/dev/null 2>&1 && rpm -q warrendns >/dev/null 2>&1; then
     version() { rpm -q --qf '%{VERSION}-%{RELEASE}' warrendns; }
     before=$(version)
@@ -37,4 +40,4 @@ fi
 
 after=$(version)
 echo "warrendns $before -> $after"
-[ "$before" != "$after" ] || fail "no newer version of warrendns in the package repository yet ($before is installed)"
+[ "$before" != "$after" ] || fail "no newer version of warrendns in the package repository yet ($before is installed)${warning:-}"
