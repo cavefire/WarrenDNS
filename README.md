@@ -49,6 +49,17 @@ cd web && npm ci && npm run build && cd .. && cargo build --release
 
 Running a development instance, the end-to-end tests and the screenshot tool are described in [Development](https://docs.warrendns.net/docs/development). The logo and banners are drawn in Adobe Illustrator, the sources (`.ai`) are in [docs/design](docs/design).
 
+## Use of AI
+
+The core of WarrenDNS is hand-written. AI was used for:
+
+- most of the documentation, including this README
+- cleaning up code and adjusting comments
+- designing the web interface and the documentation website
+- writing most of the tests
+
+Every AI-assisted change was reviewed on its own before it was merged.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

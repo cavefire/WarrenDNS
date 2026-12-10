@@ -31,6 +31,12 @@ CI runs the same checks plus the end-to-end test in `tools/e2e`.
   prefix they're sorted into sections: `fix: PTR answers for /31 networks`, `feat: ...`, `docs: ...`.
 - Use npm for the frontend and the docs, and don't commit other lockfiles.
 
+### AI tools
+
+You can use AI tools. You are still responsible for what you submit: test your changes yourself, and make sure you
+understand every line and can explain it in the review. The code has to stay maintainable by humans, so keep it as
+simple and readable as code you would write by hand.
+
 ## Docs
 
 The documentation is a [Fumadocs](https://fumadocs.dev) site (Next.js, exported as static files) in `docs/website`. Run it locally with:
