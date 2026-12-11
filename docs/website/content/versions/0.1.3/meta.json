@@ -1,0 +1,23 @@
+{
+  "pages": [
+    "intro",
+    "---Getting started---",
+    "installation",
+    "setup-wizard",
+    "first-steps",
+    "---Using WarrenDNS---",
+    "...guides",
+    "---Operations---",
+    "clustering",
+    "updates",
+    "users-and-access",
+    "backup-and-restore",
+    "active-directory",
+    "troubleshooting",
+    "---Reference---",
+    "configuration",
+    "api",
+    "telemetry",
+    "development"
+  ]
+}
