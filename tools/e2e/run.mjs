@@ -221,7 +221,13 @@ async function main() {
       await page.waitForFunction((tr) => !tr.querySelector('input[type=checkbox]').checked, {}, tr);
     }
     const list = (await apiCallAsAdmin('GET', '/api/upstreams')).body;
-    assert(list.filter((u) => u.enabled).map((u) => u.address).join() === UPSTREAM, `expected only ${UPSTREAM} enabled, got ${JSON.stringify(list)}`);
+    assert(
+      list
+        .filter((u) => u.enabled)
+        .map((u) => u.address)
+        .join() === UPSTREAM,
+      `expected only ${UPSTREAM} enabled, got ${JSON.stringify(list)}`
+    );
     await expectA('example.com', UPSTREAM_ANSWER, { aa: false });
   });
 
@@ -273,7 +279,10 @@ async function main() {
     assert(upstream.asked.includes(`ext.${ZONE}`), `ext.${ZONE} was not sent to the upstream`);
     await expectRcode(`missing.${ZONE}`, 'NXDOMAIN');
     const ptr = await query(inst.dns, '10.2.0.192.in-addr.arpa', 'PTR');
-    assert(ptr.answers.some((a) => a.type === 'PTR' && a.data === `www.${ZONE}`), `automatic PTR for 192.0.2.10 missing: ${JSON.stringify(ptr)}`);
+    assert(
+      ptr.answers.some((a) => a.type === 'PTR' && a.data === `www.${ZONE}`),
+      `automatic PTR for 192.0.2.10 missing: ${JSON.stringify(ptr)}`
+    );
   });
 
   await step('Switch the zone to override mode', async () => {
@@ -347,7 +356,8 @@ async function main() {
     await row(page, ['e2e', `127.0.0.1:${PORTS.dot}`, 'own']);
     const res = await page.evaluate(
       async () =>
-        (await fetch('/api/tls/hosts/e2e/certificate', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-requested-with': 'warrendns' }, body: JSON.stringify({ chain_pem: 'garbage' }) })).status
+        (await fetch('/api/tls/hosts/e2e/certificate', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-requested-with': 'warrendns' }, body: JSON.stringify({ chain_pem: 'garbage' }) }))
+          .status
     );
     assert(res === 400, `a broken chain was answered with ${res}`);
 
@@ -382,7 +392,12 @@ async function main() {
     await goto(page, url('/access'));
     await click(page, 'Create token');
     await type(page, 'Name', 'e2e-ci', { scope: '[role=dialog], [role=alertdialog]' });
-    await page.evaluate(() => [...document.querySelectorAll('[role=dialog] label')].find((l) => l.textContent.startsWith('Zone admin')).querySelector('input').click());
+    await page.evaluate(() =>
+      [...document.querySelectorAll('[role=dialog] label')]
+        .find((l) => l.textContent.startsWith('Zone admin'))
+        .querySelector('input')
+        .click()
+    );
     await click(page, 'Create token', { scope: '[role=dialog], [role=alertdialog]' });
     const code = await page.waitForSelector('[role=dialog] code');
     const token = (await code.evaluate((e) => e.textContent)).trim();
@@ -453,7 +468,9 @@ async function main() {
       await type(page, 'Current password', current);
       await type(page, 'New password', next);
       await type(page, 'Repeat the new password', next);
+      const done = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/auth/password' && r.request().method() === 'PUT');
       await click(page, 'Change password');
+      await done;
     };
     await change('wrong-password-1', 'e2e-password-456');
     await seeText(page, 'the current password is wrong');
@@ -474,7 +491,9 @@ async function main() {
     await page.waitForFunction(() => location.pathname === '/login' && location.search === '?next=%2Fzones' && document.querySelector('#p'));
   });
 
-  console.log(`\nall ${results.filter((r) => r.ok).length} steps passed${results.some((r) => r.skipped) ? `, ${results.filter((r) => r.skipped).length} skipped` : ''} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  console.log(
+    `\nall ${results.filter((r) => r.ok).length} steps passed${results.some((r) => r.skipped) ? `, ${results.filter((r) => r.skipped).length} skipped` : ''} in ${((Date.now() - started) / 1000).toFixed(1)} s`
+  );
 }
 
 let adminCookie = '';
@@ -487,7 +506,7 @@ async function apiCallAsAdmin(method, p) {
     });
     adminCookie = r.headers.get('set-cookie').split(';')[0];
   }
-  const res = await fetch(inst.url + p, { method, headers: { cookie: adminCookie, 'x-requested-with': 'e2e' } });
+  const res = await fetch(inst.url + p, { method, headers: { 'cookie': adminCookie, 'x-requested-with': 'e2e' } });
   return { status: res.status, body: await res.json() };
 }
 
